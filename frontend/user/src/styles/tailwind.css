@@ -1,0 +1,17 @@
+@import 'tailwindcss';
+
+@theme {
+  /* 品牌色：生成 bg-brand / text-brand / border-brand 等工具类 */
+  --color-brand: #0095ff;
+  --color-brand-dark: #0a7fd4;
+  --color-brand-light: #e6f4ff;
+  --color-accent: #ff6b00;
+  --color-accent-light: #fff2e6;
+  --color-success: #16a34a;
+  --color-warning: #f59e0b;
+  --color-danger: #ef4444;
+  --color-page: #f5f7fa;
+
+  /* 业务断点：单位统一使用 rem，避免工具类排序异常 */
+  --breakpoint-3xl: 120rem;
+}

@@ -1,0 +1,8 @@
+/* Element Plus 主题变量覆盖：由 vite.config.ts 的 additionalData 注入到每个 scss 块 */
+@forward 'element-plus/theme-chalk/src/common/var.scss' with (
+  $colors: (
+    'primary': (
+      'base': #0095ff,
+    ),
+  )
+);
