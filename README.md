@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | 用户端 `frontend/user` | ✅ 已实现 | 10 个页面（原型：Ardot 735307207023730），内置 Mock 数据可独立运行 |
 | 接口契约 `docs/api-contract.md` | ✅ 已定义 | 前后端唯一事实来源，含 20+ 接口、错误码分段 |
-| 后端 `backend/` | ⏳ 未开始 | 按契约实现，前端切 `VITE_USE_MOCK=false` 即可联调 |
+| 后端 `backend/` | 🟡 规划中 | 通过 OpenSpec 变更 `implement-backend` 落地：46 个任务已规划（JDK 21 + Spring Boot 4.1.1 + H2SQL + JPA + JWT + Spring Security），见 `openspec/changes/archive/2026-10-20-implement-backend/` |
 | 商家端 `frontend/merchant` | ⏳ 未开始 | — |
 | 管理端 `frontend/manage` | ⏳ 未开始 | — |
 
@@ -141,7 +141,35 @@ cd backend
 - **环境变量**：只提交 `.env.example`，真实 `.env` 已被 `.gitignore` 忽略，禁止提交密钥与数据库口令。
 - **金额与时间**：金额用整数「分」计算与传输，仅在渲染时格式化；时间统一 `yyyy-MM-dd HH:mm:ss`。
 - **UI 分工**：Element Plus 负责交互组件，Tailwind 负责布局与原子样式，禁止用 Tailwind 覆盖组件内部样式。
-- **变更管理**：较大改动先走 `openspec` 提案（`proposal → specs → design → tasks`），实现完成后归档到 `openspec/changes/archive/`。
+- **变更管理**：较大改动先走 `openspec` 提案（`proposal → specs → design → tasks`），实现完成后归档到 `openspec/changes/archive/`，详见下文「OpenSpec 工作流」一节。
+
+## OpenSpec 工作流
+
+较大改动按 `proposal → specs → design → tasks` 落地到 `openspec/changes/<name>/`，由实现阶段通过 `opsx:apply` 推进，完成后归档到 `openspec/changes/archive/`。
+
+```bash
+# 查看活跃变更
+openspec list
+
+# 规划一个新变更（生成 proposal / specs / design / tasks 骨架）
+openspec new change "<name>"
+
+# 查看实现进度
+openspec status --change "<name>"
+
+# 推进任务实现（完成一个后，对应任务框从 `- [ ]` 变为 `- [x]`，由 `/opsx:apply` 引导并更新）
+# 实现完成后归档
+openspec archive "<name>"
+```
+
+当前无活跃变更。
+
+已归档变更：
+
+| 变更 | 状态 | 用途 |
+| --- | --- | --- |
+| `openspec/changes/archive/2026-10-13-campus-eats-user-web/` | 已交付 | 用户端 10 个页面、接口契约与 Mock 数据 |
+| `openspec/changes/archive/2026-10-20-implement-backend/` | 规划完成，实现待启动 | 后端工程：JDK 21 + Spring Boot 4.1.1 + H2SQL + JPA + JWT + Spring Security；46 个实现任务，详见 `tasks.md` |
 
 ## 文档
 
