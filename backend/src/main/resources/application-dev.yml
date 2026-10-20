@@ -1,0 +1,32 @@
+# 开发环境：H2 文件模式（重启数据不丢失）+ AUTO_SERVER 允许 H2 控制台与应用同时连接
+#
+# 规范 8.2 强制项：
+#   1. 文件模式 URL 必须带 AUTO_SERVER=TRUE，否则 H2 控制台连不上（.mv.db 被应用独占锁）
+#   2. 禁止与 DB_CLOSE_ON_EXIT 同时出现（H2 2.4 会直接启动报错）
+spring:
+  datasource:
+    url: jdbc:h2:file:./data/campus-eats;AUTO_SERVER=TRUE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+    hikari:
+      pool-name: campus-eats-pool
+      maximum-pool-size: 10
+      minimum-idle: 2
+  h2:
+    console:
+      # 规范 8.1：该配置在 Spring Boot 4.1 已不触发自动配置，
+      # 仅作为 H2ConsoleConfig 的 @ConditionalOnProperty 开关使用。
+      enabled: true
+      path: /h2-console
+
+server:
+  servlet:
+    session:
+      # 规范 8.3：H2 控制台 2.4 依赖 URL 中的 ?jsessionid= 维持会话，
+      # Tomcat 11 默认只跟踪 cookie，必须显式开启 url 跟踪。
+      tracking-modes: cookie,url
+
+logging:
+  level:
+    com.campus.eats: DEBUG

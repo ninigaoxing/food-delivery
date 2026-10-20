@@ -1,0 +1,57 @@
+server:
+  port: 8080
+  servlet:
+    encoding:
+      charset: UTF-8
+      force: true
+
+spring:
+  application:
+    name: campus-eats
+  profiles:
+    active: dev
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: none
+    properties:
+      hibernate:
+        format_sql: true
+  sql:
+    init:
+      mode: always
+      encoding: UTF-8
+      schema-locations: classpath:schema.sql
+      data-locations: classpath:data.sql
+
+# 鉴权总开关（规范 §三.8 / 契约 §1）
+# security.enabled=false 时 /api/** 全部允许匿名访问，业务侧使用 bootstrap-user-id 作为当前用户，
+# 便于前端在未接入登录前联调。生产环境必须为 true。
+security:
+  enabled: true
+  bootstrap-user-id: 1
+  jwt:
+    # 必须 >= 32 字节，否则 HS256 无法签名。生产环境务必通过环境变量 SECURITY_JWT_SECRET 覆盖。
+    secret: ${SECURITY_JWT_SECRET:campus-eats-jwt-secret-key-please-change-in-prod-2026}
+    expire-seconds: 7200
+    refresh-window-seconds: 1800
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: when-authorized
+
+logging:
+  level:
+    root: INFO
+    com.campus.eats: INFO

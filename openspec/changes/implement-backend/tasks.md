@@ -2,9 +2,9 @@
 
 ## 1. 工程脚手架
 
-- [ ] 1.1 在 `backend/` 下生成 Maven 工程骨架（`pom.xml`、`mvnw`、`mvnw.cmd`、`.mvn/`），验证 `mvn -v` 输出 Java 21 + Maven ≥ 3.8
-- [ ] 1.2 配置 `pom.xml` 依赖（Spring Boot 4.1.1 parent、Spring Web/Validation/Security/Data JPA、H2、MySQL Driver scope=runtime 仅备兼容、SpringDoc OpenAPI、Lombok、MapStruct、HikariCP、JUnit 5），验证 `mvn dependency:tree | grep spring-boot` 单一版本且无冲突
-- [ ] 1.3 写入 `Application.java`（`@SpringBootApplication`、`@EnableJpaAuditing`、包 `com.campus.eats`），验证 `mvn spring-boot:run` 出现 Spring 横幅且无 profile 报错即停
+- [x] 1.1 在 `backend/` 下生成 Maven 工程骨架（`pom.xml`、`mvnw`、`mvnw.cmd`、`.mvn/`），验证 `mvn -v` 输出 Java 21 + Maven ≥ 3.8
+- [x] 1.2 配置 `pom.xml` 依赖（Spring Boot 4.1.1 parent、Spring Web/Validation/Security/Data JPA、H2、MySQL Driver scope=runtime 仅备兼容、SpringDoc OpenAPI、Lombok、MapStruct、HikariCP、JUnit 5），验证 `mvn dependency:tree | grep spring-boot` 单一版本且无冲突
+- [x] 1.3 写入 `Application.java`（`@SpringBootApplication`、`@EnableJpaAuditing`、包 `com.campus.eats`），验证 `mvn spring-boot:run` 出现 Spring 横幅且无 profile 报错即停
 - [ ] 1.4 创建多环境 yml（`application.yml` 公共 + dev/test/prod），验证 `mvn spring-boot:run -Dspring-boot.run.profiles=dev` 启动并通过 `/actuator/health`（若启用）返回 UP；否则通过日志确认 profile 切到 `dev`
 
 ## 2. 基础设施层（common / config / exception / constant）

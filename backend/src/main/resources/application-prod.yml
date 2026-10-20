@@ -1,0 +1,30 @@
+# 生产环境：H2 文件模式（如需换成 MySQL，仅替换 datasource 段即可）
+# 注意：console 一律关闭，Swagger 不暴露，鉴权强制开启。
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:h2:file:./data/campus-eats;AUTO_SERVER=TRUE}
+    driver-class-name: org.h2.Driver
+    username: ${DB_USERNAME:sa}
+    password: ${DB_PASSWORD:}
+    hikari:
+      pool-name: campus-eats-prod-pool
+      maximum-pool-size: 20
+      minimum-idle: 5
+  h2:
+    console:
+      enabled: false
+
+security:
+  # 规范：生产环境必须强制鉴权
+  enabled: true
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+logging:
+  level:
+    root: WARN
+    com.campus.eats: INFO
