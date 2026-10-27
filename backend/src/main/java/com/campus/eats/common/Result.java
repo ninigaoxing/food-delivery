@@ -1,6 +1,7 @@
 package com.campus.eats.common;
 
 import com.campus.eats.constant.ErrorCode;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 
 import java.util.List;
 
@@ -36,6 +37,7 @@ public final class Result<T> {
         return data;
     }
 
+    @JsonIgnore
     public boolean isSuccess() {
         return code == SUCCESS_CODE;
     }

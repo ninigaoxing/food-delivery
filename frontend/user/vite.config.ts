@@ -8,6 +8,9 @@ import { ElementPlusResolver } from 'unplugin-vue-components/resolvers'
 
 const elementThemePath = fileURLToPath(new URL('./src/styles/element.scss', import.meta.url)).replace(/\\/g, '/')
 
+/** 后端地址：默认 8080，端口被占用时可用 VITE_PROXY_TARGET 覆盖 */
+const proxyTarget = process.env.VITE_PROXY_TARGET ?? 'http://localhost:8080'
+
 export default defineConfig({
   plugins: [
     vue(),
@@ -38,7 +41,7 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/api': {
-        target: 'http://localhost:8080',
+        target: proxyTarget,
         changeOrigin: true,
       },
     },

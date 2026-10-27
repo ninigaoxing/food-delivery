@@ -30,3 +30,8 @@ server:
 logging:
   level:
     com.campus.eats: DEBUG
+
+# 开发期关闭鉴权（规范 §三.8）：前端登录接入前允许匿名访问 /api，
+# 当前用户由 security.bootstrap-user-id 提供。
+security:
+  enabled: false

@@ -1,5 +1,6 @@
 package com.campus.eats.common;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.Column;
 import jakarta.persistence.EntityListeners;
 import jakarta.persistence.GeneratedValue;
@@ -46,6 +47,8 @@ public abstract class BaseEntity {
         this.id = id;
     }
 
+    /** 审计字段不对外暴露（契约只约定业务字段）。 */
+    @JsonIgnore
     public LocalDateTime getCreateTime() {
         return createTime;
     }
@@ -54,6 +57,7 @@ public abstract class BaseEntity {
         this.createTime = createTime;
     }
 
+    @JsonIgnore
     public LocalDateTime getUpdateTime() {
         return updateTime;
     }
@@ -62,6 +66,7 @@ public abstract class BaseEntity {
         this.updateTime = updateTime;
     }
 
+    @JsonIgnore
     public Integer getDeleted() {
         return deleted;
     }
