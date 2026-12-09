@@ -8,7 +8,7 @@
 | 模块 | 状态 | 验证 |
 | --- | --- | --- |
 | 用户端 `frontend/user` | 已实现（12 页面 / 62 Vitest / 6 E2E） | `pnpm test`：62 个；`pnpm test:e2e`：6 个（2026-12-09） |
-| 后端 `backend` | 已实现（9 Controller / 13 实体） | `.\mvnw.cmd test`：59 个测试通过（2026-12-09） |
+| 后端 `backend` | 已实现（9 Controller / 13 实体） | `.\mvnw.cmd test`：60 个测试通过（2026-12-09） |
 | JWT 登录（P0） | ✅ 已完成 | 见下方 P0 记录 |
 | README「当前进度」 | ✅ 已完成（P1） | 后端改为「已实现」并补充启动方式，见下方 P1 记录 |
 | 订单状态机测试（P1） | ✅ 已完成 | 新增 15 个测试，覆盖下单/支付/取消/完成，见下方 P1 记录 |
@@ -330,10 +330,11 @@ E2E 暴露了一个真实并发问题：路由守卫和 SiteHeader 同时调用 
 
 ```text
 AssistantView (Vue)
-  → POST /api/ai/chat
+  → POST /api/ai/chat（普通）或 /api/ai/chat/stream（SSE）
   → AiAssistantService
       → LlmClient（OpenAI 兼容 / DeepSeek，Key 仅后端环境变量）
       → Function Calling：searchDishes / getOrderStatus / addToCart
+      → 流式：解析 provider 的 data: 行，逐 token 推 event=delta，结束推 event=done
       → 无 Key 或调用失败：规则兜底
 ```
 
@@ -341,29 +342,31 @@ AssistantView (Vue)
 
 | 文件 | 作用 |
 | --- | --- |
-| `backend/.../ai/OpenAiLlmClient.java` | OpenAI 兼容 Chat Completions + tool_calls 解析，Key 只读 `AI_API_KEY` |
-| `backend/.../ai/AiAssistantService.java` | 最多 3 轮工具调用循环；无 Key/异常时规则推荐与订单查询 |
+| `backend/.../ai/OpenAiLlmClient.java` | OpenAI 兼容 Chat Completions + tool_calls 解析；`stream()` 用 Java HttpClient 读取 provider SSE，逐 token 回调 |
+| `backend/.../ai/AiAssistantService.java` | 最多 3 轮工具调用循环；`streamChat` 流式工具循环；无 Key/异常时规则推荐与订单查询 |
 | `backend/.../ai/AiToolService.java` | 工具执行：查在售菜品、查当前用户订单、加购物车 |
-| `backend/.../ai/AiChatController.java` | `POST /api/ai/chat` |
-| `frontend/user/src/views/AssistantView.vue` | 聊天页、快捷问题、来源/工具提示 |
-| `frontend/user/src/api/ai.ts`、`types/ai.ts`、Mock | 前端 API 与 Mock 兜底 |
+| `backend/.../ai/AiChatController.java` | `POST /api/ai/chat` 与 `POST /api/ai/chat/stream`（SseEmitter，独立线程） |
+| `frontend/user/src/views/AssistantView.vue` | 聊天页、流式逐字渲染、快捷问题、来源/工具提示 |
+| `frontend/user/src/api/ai.ts`、`types/ai.ts`、Mock | 普通 API + fetch SSE 解析；Mock 走非流式 |
 
 ### 验证
 
 | 验证 | 结果 |
 | --- | --- |
-| `AiAssistantServiceTest` | ✅ 4 tests：规则推荐、订单查询、LLM 工具循环、空消息校验 |
+| `AiAssistantServiceTest` | ✅ 5 tests：规则推荐、订单查询、LLM 工具循环、流式 token、空消息校验 |
 | `AiChatIntegrationTest` | ✅ 3 tests：真实 H2 菜品/订单数据、无 Key 降级 |
 | 假 LLM HTTP 服务 + 真实后端 | ✅ 返回 `source=llm`、`actions=[searchDishes]`、回复「推荐你喝珍珠奶茶」 |
-| 后端全量 | ✅ **59 tests, 0 failures** |
+| SSE 流式（假 provider + 后端） | ✅ 4 个 `delta` 事件 + `done` 事件，内容与 actions 正确 |
+| SSE 经 Vite 代理 | ✅ 5173 → 8082 同样收到 4 个 delta + done |
+| 后端全量 | ✅ **60 tests, 0 failures** |
 | 前端 Vitest / E2E | ✅ 62 tests / 6 E2E（新增 AI 助手 E2E） |
 | AI 评测（规则基线） | ✅ 30/30 通过，P95 56ms（`scripts/eval-ai.ps1`） |
 
 ### 已知限制
 
-- 没有真实 LLM API Key，未对 DeepSeek/OpenAI 线上接口做付费调用；已用 **OpenAI 兼容的假服务**验证请求/响应与工具循环。
+- 没有真实 LLM API Key，未对 DeepSeek/OpenAI 线上接口做付费调用；已用 **OpenAI 兼容的假服务**验证普通请求、工具循环与 SSE 流式解析。
 - 当前 30/30 是**规则兜底基线**，不是大模型准确率；配置 Key 后需复跑同一评测。
-- 目前非流式（一次性返回），SSE 流式输出尚未实现。
+- 流式只对 LLM 文本 token 生效；工具调用阶段通常没有 content，属于正常现象。
 - AI 只能查询/加购，不能直接提交订单或支付（有意的安全边界）。
 
 ## 发布

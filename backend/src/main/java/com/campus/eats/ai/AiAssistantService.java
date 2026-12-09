@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -64,8 +65,66 @@ public class AiAssistantService {
         return ruleBasedReply(text);
     }
 
-    private AiChatResponse chatWithLlm(String text) {
+    /**
+     * 流式对话：LLM 的每个 token 通过 {@code onToken} 推给调用方（SSE），
+     * 工具调用循环结束后返回完整回复；无 Key/失败时把规则回复一次性推出。
+     */
+    public AiChatResponse streamChat(String message, Consumer<String> onToken) {
+        String text = message == null ? "" : message.trim();
+        if (text.isEmpty()) {
+            throw BizException.of(ErrorCode.PARAM_INVALID, "请输入想咨询的内容");
+        }
+
+        StringBuilder emitted = new StringBuilder();
+        Consumer<String> forward = token -> {
+            emitted.append(token);
+            onToken.accept(token);
+        };
+        if (llmClient.available()) {
+            try {
+                AiChatResponse response = streamWithLlm(text, forward);
+                if (response != null) {
+                    return response;
+                }
+            } catch (Exception ex) {
+                log.warn("LLM 流式调用失败，降级规则助手：{}", ex.getClass().getSimpleName());
+                if (emitted.length() > 0) {
+                    return new AiChatResponse(
+                            emitted + "\n\n（生成中断，请重试）", "llm", List.of());
+                }
+            }
+        }
+
+        AiChatResponse fallback = ruleBasedReply(text);
+        onToken.accept(fallback.reply());
+        return fallback;
+    }
+
+    private AiChatResponse streamWithLlm(String text, Consumer<String> onToken) {
         List<LlmMessage> messages = new ArrayList<>();
+        messages.add(LlmMessage.system(SYSTEM_PROMPT));
+        messages.add(LlmMessage.user(text));
+        List<String> actions = new ArrayList<>();
+
+        for (int round = 0; round < MAX_TOOL_ROUNDS; round++) {
+            LlmReply reply = llmClient.stream(messages, tools(), onToken);
+            if (reply.toolCalls() == null || reply.toolCalls().isEmpty()) {
+                if (reply.content() == null || reply.content().isBlank()) {
+                    return null;
+                }
+                return new AiChatResponse(reply.content(), "llm", actions);
+            }
+            messages.add(LlmMessage.assistant(reply.content(), reply.toolCalls()));
+            for (LlmToolCall call : reply.toolCalls()) {
+                String result = toolService.execute(call.name(), call.arguments());
+                actions.add(call.name());
+                messages.add(LlmMessage.tool(call.id(), result));
+            }
+        }
+        return null;
+    }
+
+    private AiChatResponse chatWithLlm(String text) {        List<LlmMessage> messages = new ArrayList<>();
         messages.add(LlmMessage.system(SYSTEM_PROMPT));
         messages.add(LlmMessage.user(text));
         List<String> actions = new ArrayList<>();

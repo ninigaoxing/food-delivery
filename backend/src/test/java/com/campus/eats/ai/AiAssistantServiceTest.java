@@ -9,6 +9,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -67,6 +68,24 @@ class AiAssistantServiceTest {
         assertThat(response.source()).isEqualTo("llm");
         assertThat(response.reply()).contains("珍珠奶茶");
         assertThat(response.actions()).containsExactly("searchDishes");
+    }
+
+    @Test
+    void streamChatEmitsLlmTokens() {
+        when(llmClient.available()).thenReturn(true);
+        when(llmClient.stream(anyList(), anyList(), any())).thenAnswer(invocation -> {
+            java.util.function.Consumer<String> consumer = invocation.getArgument(2);
+            consumer.accept("推荐");
+            consumer.accept("珍珠奶茶");
+            return new LlmReply("推荐珍珠奶茶", List.of());
+        });
+
+        java.util.List<String> tokens = new java.util.ArrayList<>();
+        AiChatResponse response = service.streamChat("推荐奶茶", tokens::add);
+
+        assertThat(tokens).containsExactly("推荐", "珍珠奶茶");
+        assertThat(response.source()).isEqualTo("llm");
+        assertThat(response.reply()).isEqualTo("推荐珍珠奶茶");
     }
 
     @Test

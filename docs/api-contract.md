@@ -167,9 +167,16 @@
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| POST | `/api/ai/chat` | 入参 `{ message }`，返回助手回复与本次调用的工具 |
+| POST | `/api/ai/chat` | 普通对话，入参 `{ message }`，返回助手回复与本次调用的工具 |
+| POST | `/api/ai/chat/stream` | SSE 流式对话，`text/event-stream`；事件见下 |
 
 `AiChatResponse`：`{ reply, source, actions: string[] }`
+
+SSE 事件：
+
+- `event: delta`，`data: <token 文本>`：逐 token 输出；
+- `event: done`，`data: <AiChatResponse JSON>`：完整回复、来源与工具名；
+- `event: error`，`data: <错误提示>`：生成失败。
 
 - `source`：`llm`（真实大模型）/ `rule`（未配置 `AI_API_KEY` 或调用失败的规则兜底）/ `mock`（前端 Mock）；
 - `actions`：本次执行的工具名，如 `searchDishes`、`getOrderStatus`、`addToCart`；

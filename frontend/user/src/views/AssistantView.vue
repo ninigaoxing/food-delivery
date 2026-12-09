@@ -85,7 +85,7 @@
 import { nextTick, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import 'element-plus/theme-chalk/el-message.css'
-import { chatWithAssistant } from '@/api/ai'
+import { chatWithAssistant, chatWithAssistantStream } from '@/api/ai'
 
 interface ChatMessage {
   role: 'user' | 'assistant'
@@ -94,6 +94,7 @@ interface ChatMessage {
   actions?: string[]
 }
 
+const useMock = import.meta.env.VITE_USE_MOCK === 'true'
 const quickPrompts = ['推荐一杯奶茶', '30 元以内吃什么', '帮我查订单 CE202610130001']
 const messages = ref<ChatMessage[]>([
   {
@@ -124,18 +125,40 @@ async function send(preset?: string): Promise<void> {
   if (!text || loading.value) return
 
   messages.value.push({ role: 'user', text })
+  messages.value.push({ role: 'assistant', text: '' })
+  const assistantIndex = messages.value.length - 1
   input.value = ''
   loading.value = true
   await scrollToBottom()
+
+  const append = (delta: string): void => {
+    messages.value[assistantIndex].text += delta
+    void scrollToBottom()
+  }
+
   try {
-    const result = await chatWithAssistant(text)
-    messages.value.push({
-      role: 'assistant',
-      text: result.reply,
-      source: result.source,
-      actions: result.actions,
-    })
+    if (useMock) {
+      const result = await chatWithAssistant(text)
+      messages.value[assistantIndex] = {
+        role: 'assistant',
+        text: result.reply,
+        source: result.source,
+        actions: result.actions,
+      }
+    } else {
+      await chatWithAssistantStream(text, {
+        onDelta: append,
+        onDone: (result) => {
+          messages.value[assistantIndex].text = result.reply
+          messages.value[assistantIndex].source = result.source
+          messages.value[assistantIndex].actions = result.actions
+        },
+      })
+    }
   } catch {
+    if (!messages.value[assistantIndex].text) {
+      messages.value[assistantIndex].text = 'AI 助手暂时不可用，请稍后再试'
+    }
     ElMessage.error('AI 助手暂时不可用，请稍后再试')
   } finally {
     loading.value = false
