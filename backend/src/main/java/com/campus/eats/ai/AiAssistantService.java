@@ -24,6 +24,7 @@ public class AiAssistantService {
 
     private static final Logger log = LoggerFactory.getLogger(AiAssistantService.class);
     private static final Pattern ORDER_NO = Pattern.compile("CE\\d{10,}");
+    private static final Pattern BUDGET = Pattern.compile("(\\d{1,4})\\s*元");
     private static final List<String> FOOD_KEYWORDS = List.of("奶茶", "炸鸡", "面", "饭", "水果", "香锅", "套餐");
     private static final int MAX_TOOL_ROUNDS = 3;
 
@@ -100,10 +101,13 @@ public class AiAssistantService {
         }
 
         boolean wantsRecommendation = text.contains("推荐") || text.contains("吃什么") || text.contains("饿")
-                || FOOD_KEYWORDS.stream().anyMatch(text::contains);
+                || text.contains("预算") || text.contains("元以内") || text.contains("有什么")
+                || text.contains("喝") || FOOD_KEYWORDS.stream().anyMatch(text::contains);
         if (wantsRecommendation) {
-            String keyword = FOOD_KEYWORDS.stream().filter(text::contains).findFirst().orElse("");
-            Map<String, Object> result = toolService.searchDishes(keyword, null);
+            String keyword = FOOD_KEYWORDS.stream().filter(text::contains).findFirst()
+                    .orElse(text.contains("喝") ? "奶茶" : "");
+            Long maxPriceFen = extractBudgetFen(text);
+            Map<String, Object> result = toolService.searchDishes(keyword, maxPriceFen);
             @SuppressWarnings("unchecked")
             List<Map<String, Object>> dishes = (List<Map<String, Object>>) result.get("dishes");
             if (dishes == null || dishes.isEmpty()) {
@@ -164,5 +168,18 @@ public class AiAssistantService {
     private String yuan(Object fen) {
         long value = fen instanceof Number number ? number.longValue() : 0L;
         return BigDecimal.valueOf(value).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP).toPlainString();
+    }
+
+    /** 从“30 元以内/预算 15 元”里提取最高价（分）；没有预算则返回 null。 */
+    private Long extractBudgetFen(String text) {
+        Matcher matcher = BUDGET.matcher(text);
+        if (!matcher.find()) {
+            return null;
+        }
+        try {
+            return Long.parseLong(matcher.group(1)) * 100;
+        } catch (NumberFormatException ex) {
+            return null;
+        }
     }
 }

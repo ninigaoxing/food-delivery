@@ -357,12 +357,13 @@ AssistantView (Vue)
 | 假 LLM HTTP 服务 + 真实后端 | ✅ 返回 `source=llm`、`actions=[searchDishes]`、回复「推荐你喝珍珠奶茶」 |
 | 后端全量 | ✅ **59 tests, 0 failures** |
 | 前端 Vitest / E2E | ✅ 62 tests / 6 E2E（新增 AI 助手 E2E） |
+| AI 评测（规则基线） | ✅ 30/30 通过，P95 56ms（`scripts/eval-ai.ps1`） |
 
 ### 已知限制
 
 - 没有真实 LLM API Key，未对 DeepSeek/OpenAI 线上接口做付费调用；已用 **OpenAI 兼容的假服务**验证请求/响应与工具循环。
+- 当前 30/30 是**规则兜底基线**，不是大模型准确率；配置 Key 后需复跑同一评测。
 - 目前非流式（一次性返回），SSE 流式输出尚未实现。
-- 没有 30–50 条评测集与准确率/延迟统计，下一步补。
 - AI 只能查询/加购，不能直接提交订单或支付（有意的安全边界）。
 
 ## 发布

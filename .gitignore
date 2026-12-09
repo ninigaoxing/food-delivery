@@ -110,3 +110,6 @@ test-results/
 playwright-report/
 blob-report/
 playwright/.cache/
+
+# 本地评测/构建交付物
+output/
