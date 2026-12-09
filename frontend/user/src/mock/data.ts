@@ -546,6 +546,7 @@ export const addresses: Address[] = [
 
 export const userProfile: UserProfile = {
   id: 1,
+  username: '13800138000',
   nickname: '李同学',
   avatarUrl: '',
   phone: '13800138000',

@@ -21,4 +21,17 @@ describe('数据源开关', () => {
     const { request, mockAdapter } = await loadWithMockFlag('false')
     expect(request.defaults.adapter).not.toBe(mockAdapter)
   })
+
+  it('HTTP 401 时清除本地 Token', async () => {
+    vi.resetModules()
+    vi.stubEnv('VITE_USE_MOCK', 'false')
+    vi.stubEnv('VITE_AUTH_ENABLED', 'false')
+    const [{ default: request }, auth] = await Promise.all([import('./request'), import('./auth')])
+    auth.setToken('token-401')
+    request.defaults.adapter = () =>
+      Promise.reject(Object.assign(new Error('Unauthorized'), { response: { status: 401 } }))
+
+    await expect(request.get('/orders')).rejects.toThrow()
+    expect(auth.getToken()).toBe('')
+  })
 })

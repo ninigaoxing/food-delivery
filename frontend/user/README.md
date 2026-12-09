@@ -1,6 +1,6 @@
 # 校园外卖 · 用户端（frontend/user）
 
-参考「饿了么」业务形态的校园外卖用户端 Web，覆盖首页浏览 → 商家点餐 → 购物车 → 确认订单 → 支付 → 订单跟踪 → 个人中心 / 收货地址 的完整链路。当前阶段以 **前端为主 + Mock 数据**运行，后端接口契约见 [`docs/api-contract.md`](../../docs/api-contract.md)。
+参考「饿了么」业务形态的校园外卖用户端 Web，覆盖首页浏览 → 商家点餐 → 购物车 → 确认订单 → 支付 → 订单跟踪 → 个人中心 / 收货地址 的完整链路，并已接入账号密码登录。当前默认使用 **Mock 数据**运行，也可切换到真实后端；接口契约见 [`docs/api-contract.md`](../../docs/api-contract.md)。
 
 ## 技术栈
 
@@ -9,7 +9,8 @@
 - Pinia + pinia-plugin-persistedstate
 - Axios（统一拦截、Result 解包、Mock 适配器）
 - Element Plus（表单 / 弹窗 / 表格 / 提示）+ Tailwind CSS v4（布局与原子样式）
-- Vitest + Vue Test Utils
+- Vitest + Vue Test Utils（单元/组件）
+- Playwright（E2E，默认 Mock + 系统 Edge）
 
 ## 环境要求
 
@@ -27,7 +28,14 @@ pnpm typecheck   # vue-tsc 类型检查
 pnpm lint        # ESLint 检查
 pnpm stylelint   # 样式检查
 pnpm test        # 单元测试（Vitest）
+pnpm test:e2e    # 端到端测试（Playwright，自动起 5174 端口 Mock 服务）
 ```
+
+## E2E 测试
+
+- 配置文件 `playwright.config.ts`：自动启动 `5174` 端口的 Vite 服务，并设置 `VITE_USE_MOCK=true`、`VITE_AUTH_ENABLED=true`，不需要后端。
+- 默认使用本机 Edge（`channel=msedge`）避免下载浏览器；其他环境可用 `PLAYWRIGHT_CHANNEL` 覆盖，或先执行 `pnpm exec playwright install chromium`。
+- 覆盖场景：未登录跳转登录、登录 Token 持久化、密码错误提示、点餐 → 下单 → 支付主链路、退出登录。
 
 ## 目录说明
 
@@ -42,8 +50,8 @@ src/
 ├─ stores/       # Pinia：cart / user / address
 ├─ styles/       # tailwind.css（@theme 令牌）、element.scss（Element Plus 主题变量）
 ├─ types/        # 与接口契约一致的 TS 类型与错误码枚举
-├─ utils/        # request（Axios）、money（金额）、format、order（状态映射）
-└─ views/        # 页面级组件（10 个页面 + 404）
+├─ utils/        # request（Axios）、auth（Token/401）、money（金额）、format、order（状态映射）
+└─ views/        # 页面级组件（11 个页面 + 404）
 ```
 
 ## 环境变量
@@ -54,9 +62,20 @@ src/
 | --- | --- |
 | `VITE_API_BASE_URL` | 接口基础地址，统一 `/api`，开发环境由 Vite 代理到 `http://localhost:8080` |
 | `VITE_USE_MOCK` | `true` 使用本地 Mock（后端可不启动），`false` 请求真实后端 |
-| `VITE_AUTH_ENABLED` | 路由鉴权守卫开关，登录功能接入前保持 `false` |
+| `VITE_AUTH_ENABLED` | `true` 启用登录页、路由守卫与 401 跳转；`false` 免登录联调（需与后端 `security.enabled` 配套） |
 
 切到真实后端只需设置 `VITE_USE_MOCK=false` 并保证 `VITE_API_BASE_URL` 指向后端，**业务代码无需改动**。
+
+## 登录与鉴权
+
+- 开关：`VITE_AUTH_ENABLED=true` 时启用登录页、全局路由守卫与 401 跳转；默认 `false`，保持免登录联调。
+- 配套：前端开启时，后端也要 `security.enabled=true`；两边都关闭时仍可直接浏览 Mock / 联调。
+- 登录页：`/login`，演示账号 `13800138000` / `123456`（Mock 与 H2 种子数据一致）。
+- Token 持久化：登录成功后写入 `localStorage` 的 `campus-eats-token`，刷新后由请求拦截器自动带上 `Authorization: Bearer <token>`。
+- 失效处理：HTTP 401 或业务码 `20001/20002` → 先尝试用当前 Token 调 `/api/auth/refresh` 静默续期并重试一次；仍然失败才清 Token、跳回 `/login` 并记录 `redirect`。
+- 临期续期：登录时把过期时间存到 `campus-eats-token-expires-at`，剩余不足 60 秒时，请求前自动刷新 Token。
+- 退出登录：个人中心左侧菜单「退出登录」先调用 `/api/auth/logout` 使服务端 Token 失效，再清除本地 Token 并回首页。
+- 401 只拦截 HTTP 状态；登录接口密码错误走的是统一 `Result`（HTTP 200 + `20001`），由登录页内联提示。
 
 ## Tailwind 与 Element Plus 约定
 
@@ -86,6 +105,7 @@ src/
 | 路由 | 页面 |
 | --- | --- |
 | `/` | 首页（搜索、分类入口、Banner、限时优惠、推荐商家） |
+| `/login` | 登录页（账号密码、回跳地址、演示账号提示） |
 | `/category` | 分类页（筛选 + 商家列表 + 结果统计） |
 | `/shop/:id` | 商家详情点餐页（三栏：分类 / 菜品 / 本店购物车） |
 | `/cart` | 购物车页 |

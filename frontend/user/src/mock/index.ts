@@ -473,6 +473,31 @@ const routes: Route[] = [
     },
   },
 
+  {
+    method: 'post',
+    pattern: /^\/auth\/login$/,
+    handler: ({ body }) => {
+      const username = String(body.username ?? '').trim()
+      const password = String(body.password ?? '')
+      if (username === '13800138000' && password === '123456') {
+        return ok({
+          accessToken: 'mock-access-token',
+          tokenType: 'Bearer',
+          expiresIn: 7200,
+          user: db.userProfile,
+        })
+      }
+      return fail(ErrorCode.UNAUTHORIZED, '账号或密码错误')
+    },
+  },
+  { method: 'post', pattern: /^\/auth\/logout$/, handler: () => ok({ success: true }) },
+  {
+    method: 'post',
+    pattern: /^\/auth\/refresh$/,
+    handler: () =>
+      ok({ accessToken: 'mock-access-token-refreshed', tokenType: 'Bearer', expiresIn: 7200 }),
+  },
+
   { method: 'get', pattern: /^\/users\/me$/, handler: () => ok(db.userProfile) },
   { method: 'get', pattern: /^\/users\/me\/overview$/, handler: () => ok(db.userOverview) },
 ]

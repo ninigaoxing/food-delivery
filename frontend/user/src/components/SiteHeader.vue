@@ -36,7 +36,7 @@
           </span>
         </RouterLink>
         <RouterLink to="/orders" class="text-sm text-gray-600 hover:text-brand">我的订单</RouterLink>
-        <RouterLink v-if="!userStore.loggedIn" to="/profile" class="text-sm text-brand">
+        <RouterLink v-if="!userStore.loggedIn" to="/login" class="text-sm text-brand">
           登录
         </RouterLink>
         <ThumbImage

@@ -6,9 +6,9 @@
 
 | 模块 | 状态 | 说明 |
 | --- | --- | --- |
-| 用户端 `frontend/user` | ✅ 已实现 | 10 个页面（原型：Ardot 735307207023730），内置 Mock 数据可独立运行 |
+| 用户端 `frontend/user` | ✅ 已实现 | 11 个页面（10 个业务页面 + 登录页），内置 Mock 可独立运行；61 个 Vitest + 5 个 Playwright E2E |
 | 接口契约 `docs/api-contract.md` | ✅ 已定义 | 前后端唯一事实来源，含 20+ 接口、错误码分段 |
-| 后端 `backend/` | 🟡 规划中 | 通过 OpenSpec 变更 `implement-backend` 落地：46 个任务已规划（JDK 21 + Spring Boot 4.1.1 + H2SQL + JPA + JWT + Spring Security），见 `openspec/changes/archive/2026-10-20-implement-backend/` |
+| 后端 `backend/` | ✅ 已实现 | Spring Boot 4.1.1 + Java 21：8 个 Controller（7 业务 + 1 认证）、13 个 JPA 实体、33 个接口、46 个 JUnit 测试；H2 默认，JWT 登录/登出/刷新已接入，见 `openspec/changes/implement-backend/` |
 | 商家端 `frontend/merchant` | ⏳ 未开始 | — |
 | 管理端 `frontend/manage` | ⏳ 未开始 | — |
 
@@ -26,6 +26,7 @@
 - 订单详情页：状态卡片、配送时间轴、骑手卡片、商品与金额明细、售后入口
 - 个人中心页：用户信息、数据概览、常用功能
 - 收货地址管理页：列表、新增 / 编辑、设为默认、删除
+- 登录页：账号密码登录、Token 持久化、401 自动跳转（`VITE_AUTH_ENABLED` 控制，默认关闭免登录联调）
 
 > 原型中的图片位均为占位块，未使用外链图片。
 
@@ -43,13 +44,13 @@
 - 全平台订单监控、投诉与退款处理
 - 平台配置：配送费规则、优惠券活动、系统公告
 
-### 后端服务（backend）— 规划中
+### 后端服务（backend）— 已实现
 
-- 统一 RESTful API（`Result<T>`，`code=0` 成功），JWT 鉴权 + 角色权限（user / merchant / admin / rider）
-- 店铺、菜品、购物车、订单、支付、评价、地址等核心领域模块
-- 订单状态机、库存扣减、超时未支付自动取消
-- 统一响应格式、参数校验、全局异常处理与日志
-- **金额一律以「分」为单位的整数传输**（字段 `xxxFen`），时间统一 `yyyy-MM-dd HH:mm:ss`
+- 统一 RESTful API（`Result<T>`，`code=0` 成功），33 个接口覆盖分类、商家、菜品、活动、购物车、优惠券、地址、订单、用户与认证
+- JWT 登录：`POST /api/auth/login` 账号密码 + BCrypt 校验，签发无状态 Token；登出用内存黑名单使旧 Token 立即失效，`/api/auth/refresh` 支持旧 Token 换新；`security.enabled` 总开关保留，关闭时用固定用户联调
+- 订单状态机：下单（待支付）→ 支付（待接单）→ 接单/配送 → 完成，支付、取消、确认收货均校验当前状态，非法流转返回 `40002`
+- 统一响应格式、参数校验、全局异常处理；金额一律以「分」为单位的整数传输，时间统一 `yyyy-MM-dd HH:mm:ss`
+- 数据层：H2 文件库 + Spring Data JPA，种子数据与前端 Mock 同源
 
 ## 技术栈
 
@@ -59,9 +60,11 @@
 | 前端 UI | Element Plus（表单 / 弹窗 / 表格 / 提示，sass 主题变量覆盖）+ Tailwind CSS v4（CSS-first 设计令牌） |
 | 前端状态持久化 | pinia-plugin-persistedstate |
 | 前端请求 | Axios（统一拦截 + `Result` 解包 + 内置 Mock 适配器） |
-| 测试 | Vitest（49 个用例）+ ESLint / Prettier / Stylelint / vue-tsc |
-| 后端 | Node.js（Express 或 NestJS）+ MySQL + Redis，ORM 待定 |
-| 包管理 | pnpm（前端 `frontend/user`） |
+| 前端测试 | Vitest（61 个用例）+ Playwright E2E（5 个场景）+ ESLint / Prettier / Stylelint / vue-tsc |
+| 后端（已实现） | Spring Boot 4.1.1 + Java 21 + Maven Wrapper；Spring Web / Validation / Data JPA / Security / Actuator；JJWT 0.12.6；H2 2.4（文件模式） |
+| 后端测试 | JUnit 5（46 个用例，含鉴权、登出/刷新与订单状态机）+ spring-boot-starter-test |
+| 数据库 | H2 默认（零配置）；MySQL 可选，已内置 `mysql-connector-j`、`mysql` profile 与 MySQL 建表/种子脚本 |
+| 包管理 | pnpm（前端 `frontend/user`）；Maven Wrapper（后端 `backend/mvnw.cmd`） |
 
 ## 目录结构
 
@@ -78,11 +81,13 @@ waimai/
 │       │   ├── stores/     # Pinia：cart / user / address
 │       │   ├── styles/     # tailwind.css（设计令牌）、element.scss（主题变量）
 │       │   ├── types/      # 与接口契约一致的 TS 类型与错误码枚举
-│       │   ├── utils/      # request / money / format / order
-│       │   └── views/      # 10 个页面 + 404
+│       │   ├── utils/      # request / auth / money / format / order
+│       │   └── views/      # 11 个页面 + 404
 │       ├── .env.example
 │       └── package.json
-├── backend/                # ⏳ 后端服务（待实现）
+├── backend/                # ✅ 后端服务（Spring Boot 4.1.1 + Java 21）
+│   ├── src/main/java/com/campus/eats/   # api / auth / security / service / repository / domain
+│   └── src/main/resources/              # application*.yml、schema.sql、data.sql
 ├── docs/
 │   ├── api-contract.md     # ✅ 接口契约（前后端唯一事实来源）
 │   ├── 前端技术规范.md
@@ -97,6 +102,7 @@ waimai/
 
 - Node.js >= 24（用户端 `frontend/user/.nvmrc` 已锁定；低于该版本 pnpm 会告警但不阻断）
 - 包管理器：pnpm
+- 后端：JDK 21+；Maven 无需单独安装，使用仓库自带的 Maven Wrapper（`backend/mvnw.cmd`）
 
 ### 用户端（可立即运行，无需后端）
 
@@ -114,6 +120,7 @@ pnpm typecheck    # vue-tsc 类型检查
 pnpm lint         # ESLint
 pnpm stylelint    # 样式检查
 pnpm test         # Vitest 单测
+pnpm test:e2e     # Playwright E2E（Mock + 登录开关，使用本机 Edge）
 ```
 
 ### 切到真实后端
@@ -122,16 +129,26 @@ pnpm test         # Vitest 单测
 # frontend/user/.env.development
 VITE_USE_MOCK=false
 VITE_API_BASE_URL=/api
+# 需要登录时再打开；同时把后端 security.enabled 改为 true
+VITE_AUTH_ENABLED=true
 ```
 
 浏览器请求由 Vite 代理转发到 `http://localhost:8080`（后端端口可在 `vite.config.ts` 调整），**业务代码无需改动**。
+前端 `VITE_AUTH_ENABLED` 与后端 `security.enabled` 需配套：都为 `false` 时免登录联调；都为 `true` 时访问任意页面先跳 `/login`，登录后请求自动携带 `Authorization: Bearer <token>`，收到 401 会清 Token 并回到登录页。
 
-### 后端
+### 后端（默认 H2，开箱即用）
 
 ```bash
 cd backend
-# 待实现：按 docs/api-contract.md 提供接口
+.\mvnw.cmd spring-boot:run        # Windows
+# ./mvnw spring-boot:run          # macOS / Linux
 ```
+
+- 默认端口 `8080`，dev profile 使用 H2 文件库 `backend/data/campus-eats`（已被 `.gitignore` 忽略，重启数据保留）。
+- 演示账号：`13800138000` / `123456`（仅种子数据，生产务必替换）。
+- dev profile 默认 `security.enabled=false`（固定用户 `bootstrap-user-id=1`）；把 `application-dev.yml` 里改为 `true` 即可验证 JWT 鉴权：未登录访问 `/api/orders` 返回 401 + `20001`，Token 过期返回 401 + `20002`。
+- 测试：`.\mvnw.cmd test`，当前 **46 个 JUnit 用例**全部通过（含鉴权、登出/刷新与订单状态机）。
+- MySQL 可选（已内置）：先创建数据库 `campus_eats`，设置环境变量 `DB_USERNAME` / `DB_PASSWORD`，然后 `.\mvnw.cmd spring-boot:run -Dspring-boot.run.profiles=mysql`。`application-mysql.yml` 会自动执行 `schema-mysql.sql` + `data-mysql.sql`；该 profile 默认关闭鉴权，生产请加 `--security.enabled=true`。本机未安装 MySQL 实例，脚本只在 H2 的 MySQL 兼容模式做过语法校验，实际连接需在本地 MySQL 验证。
 
 ## 开发约定
 
@@ -162,18 +179,21 @@ openspec status --change "<name>"
 openspec archive "<name>"
 ```
 
-当前无活跃变更。
+当前活跃变更：
+
+| 变更 | 状态 | 用途 |
+| --- | --- | --- |
+| `openspec/changes/implement-backend/` | 代码已实现，待补齐任务勾选并归档 | 后端工程：JDK 21 + Spring Boot 4.1.1 + H2 + JPA + JWT + Spring Security；46 个实现任务，详见 `tasks.md` |
 
 已归档变更：
 
 | 变更 | 状态 | 用途 |
 | --- | --- | --- |
 | `openspec/changes/archive/2026-10-13-campus-eats-user-web/` | 已交付 | 用户端 10 个页面、接口契约与 Mock 数据 |
-| `openspec/changes/archive/2026-10-20-implement-backend/` | 规划完成，实现待启动 | 后端工程：JDK 21 + Spring Boot 4.1.1 + H2SQL + JPA + JWT + Spring Security；46 个实现任务，详见 `tasks.md` |
 
 ## 文档
 
 - `docs/api-contract.md`：接口契约（统一响应体、分页、错误码、接口清单）
 - `docs/前端技术规范.md`、`docs/后端技术规范.md`：两端技术选型与编码规范
 - `frontend/user/README.md`：用户端工程说明（命令、目录、环境变量、支付三态演示）
-- `openspec/changes/campus-eats-user-web/`：用户端本次变更的提案、规格与任务清单
+- `openspec/changes/archive/2026-10-13-campus-eats-user-web/`：用户端本次变更的提案、规格与任务清单

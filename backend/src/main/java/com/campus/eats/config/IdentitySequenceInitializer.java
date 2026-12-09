@@ -2,6 +2,7 @@ package com.campus.eats.config;
 
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
@@ -14,6 +15,7 @@ import java.util.List;
  * 或与上次运行已生成的主键冲突（表现为订单提交报 500）。</p>
  */
 @Component
+@Profile("!mysql")
 public class IdentitySequenceInitializer implements ApplicationRunner {
 
     private static final List<String> TABLES = List.of(

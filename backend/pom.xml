@@ -57,6 +57,13 @@
       <artifactId>h2</artifactId>
     </dependency>
 
+    <!-- 可选 MySQL：激活 mysql profile 时生效，默认 H2 不依赖它 -->
+    <dependency>
+      <groupId>com.mysql</groupId>
+      <artifactId>mysql-connector-j</artifactId>
+      <scope>runtime</scope>
+    </dependency>
+
     <dependency>
       <groupId>org.projectlombok</groupId>
       <artifactId>lombok</artifactId>

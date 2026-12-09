@@ -97,12 +97,13 @@ function setActive(key: string): void {
   menus.value.forEach((item) => (item.active = item.key === key))
 }
 
-function selectMenu(item: { key: string }): void {
+async function selectMenu(item: { key: string }): Promise<void> {
   setActive(item.key)
   if (item.key === 'orders') void router.push({ name: 'orders' })
   else if (item.key === 'address') void router.push({ name: 'address' })
   else if (item.key === 'logout') {
-    ElMessage.info('已退出登录')
+    await userStore.logout()
+    ElMessage.success('已退出登录')
     void router.push({ name: 'home' })
   } else comingSoon()
 }
@@ -112,7 +113,7 @@ function comingSoon(): void {
 }
 
 function login(): void {
-  ElMessage.info('登录功能尚未接入，当前为演示数据')
+  void router.push({ name: 'login', query: { redirect: '/profile' } })
 }
 
 function goOrders(): void {

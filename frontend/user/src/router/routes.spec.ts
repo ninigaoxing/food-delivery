@@ -4,6 +4,7 @@ import router from './index'
 /** 原型中 10 个用户端页面 + 404 兜底 */
 const paths = [
   '/',
+  '/login',
   '/category',
   '/shop/1',
   '/cart',

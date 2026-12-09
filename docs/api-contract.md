@@ -11,7 +11,7 @@
 | 接口前缀 | `/api` |
 | 响应体 | `Result<T>`：`{ code, message, data }` |
 | 成功码 | `code = 0`，前端直接取 `data` |
-| 鉴权 | `Authorization: Bearer <token>`；后端提供 `security.enabled` 开关，关闭时允许匿名访问 `/api` |
+| 鉴权 | `Authorization: Bearer <token>`；`POST /api/auth/login` 公开。未携带 / 非法 Token 返回 HTTP 401 + `20001`，Token 过期返回 HTTP 401 + `20002`。后端提供 `security.enabled` 开关，关闭时允许匿名访问 `/api` |
 | 分页入参 | `pageNum`（从 1 开始）、`pageSize` |
 | 分页返回 | `data.list`（当前页数组）、`data.total`（符合条件的总条数） |
 | 金额 | 一律以「分」为单位的整数，字段名以 `Fen` 结尾；前端内部整数分计算，仅在渲染时格式化为元 |
@@ -44,6 +44,28 @@
 前端在 `src/types/error-code.ts` 维护同名 `ErrorCode` 枚举；未登记的码统一按未知错误处理。
 
 ## 2. 接口清单
+
+### 2.0 认证
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| POST | `/api/auth/login` | 账号密码登录，入参 `{ username, password }` |
+| POST | `/api/auth/logout` | 登出，需 `Authorization: Bearer <token>`；成功后该 Token 立即失效 |
+| POST | `/api/auth/refresh` | 用当前 Access Token 换新 Token，需 `Authorization: Bearer <token>` |
+
+`LoginResponse`：`{ accessToken, tokenType: 'Bearer', expiresIn, user: UserProfile }`（`expiresIn` 单位为秒）
+
+`TokenResponse`：`{ accessToken, tokenType: 'Bearer', expiresIn }`
+`LogoutResponse`：`{ success: true }`
+
+- 登录成功返回 `code = 0`，前端把 `accessToken` 存入本地并以 `Authorization: Bearer <token>` 携带；
+- 账号不存在与密码错误统一返回 `20001`「账号或密码错误」，不区分失败原因；
+- 缺少 `username` / `password` 返回 `10001`；
+- 密码以 BCrypt 摘要存储，任何响应不得返回密码或摘要；
+- 演示账号（H2 种子数据）：`13800138000` / `123456`；
+- 登出后旧 Token 立即失效（服务端内存黑名单，直到其自然过期），再次使用返回 HTTP 401 + `20001`；
+- 刷新不要求密码，旧 Token 在原有效期内仍可访问（新旧可共存）；已登出 / 非法 Token 刷新返回 HTTP 401 + `20001`，已过期返回 HTTP 401 + `20002`；
+- `security.enabled=false` 时登出允许匿名调用并直接返回 `{ success: true }`。
 
 ### 2.1 分类
 
@@ -138,7 +160,7 @@
 | GET | `/api/users/me` | 用户信息 |
 | GET | `/api/users/me/overview` | 数据概览 |
 
-`UserProfile`：`{ id, nickname, avatarUrl, phone, loggedIn }`
+`UserProfile`：`{ id, username, nickname, avatarUrl, phone, loggedIn }`
 `UserOverview`：`{ orderCount, totalAmountFen, couponCount }`
 
 ## 3. 金额与时间示例

@@ -1,0 +1,288 @@
+# 开发进度
+
+> 每次只推进一个任务，完成后在此记录「做了什么 / 怎么验证 / 已知限制」。
+> 未执行的验证项会明确标注「未执行」，不把计划当作已完成。
+
+## 当前状态总览
+
+| 模块 | 状态 | 验证 |
+| --- | --- | --- |
+| 用户端 `frontend/user` | 已实现（11 页面 / 61 Vitest / 5 E2E） | `pnpm test`：61 个；`pnpm test:e2e`：5 个（2026-12-09） |
+| 后端 `backend` | 已实现（8 Controller / 13 实体） | `.\mvnw.cmd test`：46 个测试通过（2026-12-09） |
+| JWT 登录（P0） | ✅ 已完成 | 见下方 P0 记录 |
+| README「当前进度」 | ✅ 已完成（P1） | 后端改为「已实现」并补充启动方式，见下方 P1 记录 |
+| 订单状态机测试（P1） | ✅ 已完成 | 新增 15 个测试，覆盖下单/支付/取消/完成，见下方 P1 记录 |
+| 前端登录（P2） | ✅ 已完成 | 登录页 / Token 持久化 / 401 拦截，见下方 P2 记录 |
+| 前端静默续期（P4） | ✅ 已完成 | 401 自动 refresh + 临期续期，见下方 P4 |
+| MySQL 可选（P5） | ✅ 代码完成 | 驱动/profile/脚本已加；本机无 MySQL，实库未验证，见 P5 |
+| Playwright E2E（P6） | ✅ 已完成 | 5 个场景全部通过，见下方 P6 |
+
+## P0 真实 JWT 登录（2026-12-09，已完成）
+
+### 改动文件
+
+| 文件 | 作用 |
+| --- | --- |
+| `backend/.../domain/UserAccount.java` | 新增 `username`、`passwordHash`；摘要 getter 加 `@JsonIgnore`，禁止响应泄漏 |
+| `backend/.../repository/UserAccountRepository.java` | 新增 `findByUsername` |
+| `backend/.../security/JwtUtils.java` | 签发 / 解析 JWT（sub=用户 id，claim role，默认 2 小时） |
+| `backend/.../security/JwtAuthenticationFilter.java` | 解析 `Authorization: Bearer <token>` 写入 SecurityContext；过期返回 20002 |
+| `backend/.../security/RestAuthenticationEntryPoint.java` | 未带 / 非法 Token 返回 HTTP 401 + 20001 |
+| `backend/.../security/SecurityErrorWriter.java` | 安全层统一输出 `Result` JSON |
+| `backend/.../auth/AuthController.java` | `POST /api/auth/login` |
+| `backend/.../auth/AuthService.java` | BCrypt 校验密码 + 签发 Token；失败统一「账号或密码错误」 |
+| `backend/.../auth/dto/LoginRequest.java`、`LoginResponse.java` | 登录入参 / 出参 |
+| `backend/.../config/SecurityConfig.java` | 放行登录接口、注册 JWT 过滤器与 401 入口、无状态会话、BCrypt Bean |
+| `backend/.../support/CurrentUser.java` | 优先读 SecurityContext；`security.enabled=false` 时退回 bootstrap 用户 |
+| `backend/src/main/resources/schema.sql` | `users` 增加 `username` / `password_hash`，并对旧库执行 `ALTER ... IF NOT EXISTS` |
+| `backend/src/main/resources/data.sql` | 演示用户 BCrypt 摘要（账号 `13800138000` / 密码 `123456`） |
+| `docs/api-contract.md` | 新增 §2.0 认证，补充 401 语义与演示账号 |
+| `backend/src/test/.../auth/AuthIntegrationTest.java` | 8 个真实 HTTP 鉴权测试 |
+| `backend/src/test/.../auth/SecurityDisabledIntegrationTest.java` | 2 个关闭开关后的匿名联调测试 |
+
+### 关键行为
+
+- `POST /api/auth/login` 成功：`code=0`，返回 `accessToken / tokenType / expiresIn / user`。
+- 密码错误或账号不存在：统一 `20001`「账号或密码错误」，不区分原因。
+- 未带 Token 访问 `/api/orders`：HTTP 401 + `20001`。
+- Token 过期：HTTP 401 + `20002 TOKEN_EXPIRED`。
+- Token 签名/格式非法：HTTP 401 + `20001`。
+- `security.enabled=false`：过滤器整体跳过，`CurrentUser` 使用 `security.bootstrap-user-id=1`，联调不受影响。
+
+### 验证结果
+
+| 验证 | 结果 |
+| --- | --- |
+| `cd backend; .\mvnw.cmd test` | ✅ 23 tests, 0 failures（原 13 + 新增 10） |
+| 鉴权测试（security.enabled=true） | ✅ 8/8：登录成功、密码错误、缺参、无 Token、有效 Token、过期 Token、非法 Token、按 Token 身份取数 |
+| 关闭开关测试（security.enabled=false） | ✅ 2/2：匿名订单列表 3 条、匿名用户信息为「李同学」 |
+| 实跑 dev（8080，security.enabled=false） | ✅ 匿名 `GET /api/orders` 200；`POST /api/auth/login` 200 且返回 JWT |
+| 实跑 dev（security.enabled=true） | 未执行（用集成测试覆盖，避免改 dev 配置） |
+| 前端 `pnpm test / typecheck` | 未执行（本轮未改前端） |
+
+### 已知限制 / 后续
+
+- 登出与刷新 Token 尚未实现（`openspec` 的 auth-and-session 仍有这两项，超出本轮 P0 范围）。
+- JWT 算法由密钥长度决定（默认 HS384），契约未限定算法；生产必须用环境变量覆盖 `SECURITY_JWT_SECRET`。
+- `security.enabled=false` 目前只在 dev/test profile 生效；生产 profile 需保持 `true`。
+- 启动日志会出现 Spring 自动生成的 `Using generated security password` 警告，属于默认 `UserDetailsService` 的提示，不影响自定义过滤器链。
+
+## P1 更新 README（2026-12-09，已完成）
+
+### 改动
+
+- 「当前进度」表：后端由 🟡 规划中 改为 ✅ 已实现，写明 **8 个 Controller（7 业务 + 1 认证）、13 个 JPA 实体、31 个接口、23 个 JUnit 测试**（补完状态机测试后为 38；补完登出/刷新后为 33 接口 / 46 测试）。
+- 「后端服务」概览：改为已实现，列出统一 Result、JWT 登录、订单状态机、金额/时间约定、H2 + JPA。
+- 技术栈表：删掉过时的「Node.js + MySQL + Redis」，改为 Spring Boot 4.1.1 + Java 21 + Maven Wrapper + JJWT + H2；补后端测试行。
+- 目录结构：`backend/` 由「待实现」改为已实现，并标出 `api / auth / security / service / repository / domain`。
+- 快速开始：补 JDK 21 + Maven Wrapper 说明；新增后端启动命令、H2 文件库位置、演示账号、`security.enabled` 开关、测试命令。
+- MySQL：如实写成「可选，需自行引入 `mysql-connector-j`、替换 datasource 并提供 MySQL 版 schema（当前仓库未附带）」。
+- OpenSpec 段落：`implement-backend` 从「已归档 / 规划完成」修正为活跃变更「代码已实现，待补齐任务勾选并归档」；用户端归档路径修正为真实存在目录。
+
+### 验证
+
+| 验证 | 结果 |
+| --- | --- |
+| 计数核对（grep 源码） | ✅ Controller 8、Entity 13、接口方法 31、`@Test` 23 |
+| `cd backend; .\mvnw.cmd test` | ✅ 23 tests, 0 failures（本轮只改文档，复跑确认） |
+| README 渲染 / 链接 | 人工检查（Markdown 结构未破坏） |
+
+## P1 订单状态机测试（2026-12-09，已完成）
+
+### 改动
+
+- 新增 `backend/src/test/java/com/campus/eats/order/OrderStateMachineTest.java`，15 个用例：合法流转 5 个 + 非法流转 10 个。
+- 覆盖 `PENDING_PAY → PENDING_ACCEPT → ACCEPTED → DELIVERING → COMPLETED`，以及 `PENDING_PAY / PENDING_ACCEPT → CANCELED`。
+- 用真实 HTTP（security.enabled=false，当前用户固定为 1）；接单 / 配送状态用户端没有接口，测试里用 `JdbcTemplate` 直接插入指定状态订单，测完按 orderNo 清理订单、明细与时间轴，避免污染种子数据。
+- 非法流转统一断言 `40002 ORDER_STATUS_INVALID`，并抽查状态未被修改。
+
+### 用例清单
+
+| 类型 | 用例 |
+| --- | --- |
+| 合法 | 下单 → `PENDING_PAY`；支付 → `PENDING_ACCEPT`；待支付取消 → `CANCELED`；待接单取消 → `CANCELED`；配送中确认收货 → `COMPLETED` |
+| 非法-支付 | `PENDING_ACCEPT` / `COMPLETED` / `CANCELED` 状态支付 → `40002` |
+| 非法-取消 | `ACCEPTED` / `DELIVERING` / `COMPLETED` 状态取消 → `40002` |
+| 非法-确认 | `PENDING_PAY` / `ACCEPTED` / `COMPLETED` / `CANCELED` 状态确认收货 → `40002` |
+
+### 验证
+
+| 验证 | 结果 |
+| --- | --- |
+| `.\mvnw.cmd test -Dtest=OrderStateMachineTest` | ✅ 15 tests, 0 failures |
+| `cd backend; .\mvnw.cmd test`（全量） | ✅ 38 tests, 0 failures，`mvn_exit=0` |
+
+## P2 前端接登录（2026-12-09，已完成）
+
+### 改动
+
+| 文件 | 作用 |
+| --- | --- |
+| `frontend/user/src/utils/auth.ts` | `AUTH_ENABLED` 开关、Token 读写（`campus-eats-token`）、401 统一处理与回跳 |
+| `frontend/user/src/utils/request.ts` | 请求自动带 `Authorization`；HTTP 401 与业务码 `20001/20002` 清 Token 并引导登录 |
+| `frontend/user/src/api/auth.ts` | `POST /auth/login` 封装 |
+| `frontend/user/src/stores/user.ts` | `login / logout / load`；登录后持久化 Token 并同步用户信息与概览 |
+| `frontend/user/src/router/index.ts` | 新增 `/login`；开启鉴权时除登录页外全部要求登录，并记录 `redirect` 回跳 |
+| `frontend/user/src/views/LoginView.vue` | 登录页：账号密码校验、演示账号提示、错误内联提示 |
+| `frontend/user/src/mock/index.ts` | Mock 登录接口，演示账号 `13800138000 / 123456` |
+| `frontend/user/src/App.vue` | 未登录时不请求受保护的购物车接口，避免登录页被 401 打扰 |
+| `frontend/user/src/views/ProfileView.vue`、`components/SiteHeader.vue` | 登录入口改为 `/login`；退出登录真正清除 Token |
+| `frontend/user/src/types/user.ts`、`mock/data.ts` | 增加 `username`、`LoginPayload`、`LoginResponse` |
+| `.env.example`、两端 README | 说明 `VITE_AUTH_ENABLED` 与后端 `security.enabled` 的配套关系 |
+
+### 行为
+
+- 默认 `VITE_AUTH_ENABLED=false`：保持免登录 Mock / 联调，原有流程不变。
+- 改为 `true` 且后端 `security.enabled=true`：访问任意页面先跳 `/login?redirect=...`；登录后 Token 存 `localStorage`，刷新仍有效；401 时清 Token 回登录页。
+- 登录失败（账号或密码错误）仍是 HTTP 200 + `20001`，由登录页内联提示，不触发全局跳转。
+- Mock 模式同样支持登录页与演示账号，便于没有后端时演示。
+
+### 验证
+
+| 验证 | 结果 |
+| --- | --- |
+| `pnpm test` | ✅ 59 tests, 0 failures（P2 时点；P3 后为 60） |
+| `pnpm typecheck` | ✅ `vue-tsc --noEmit` exit 0 |
+| `pnpm lint` | ✅ ESLint exit 0 |
+| `pnpm stylelint` | ✅ stylelint exit 0 |
+| `pnpm build` | ✅ 生产构建成功（含 `LoginView` chunk） |
+| `pnpm dev` + 模块转换 | ✅ `/login` 返回 200，`LoginView.vue` / `router/index.ts` 经 Vite 转换返回 200 |
+| 真实后端联调（8081 + Vite 代理，`security.enabled=true`） | ✅ `AUTH_ENABLED` 为 true；登录 `code=0`；带 Token `/api/orders` 200；不带 Token 401 + `20001` |
+| 浏览器内点击登录（人工） | 未执行（无浏览器自动化环境，已用组件/接口/代理测试覆盖） |
+
+### 已知限制
+
+- 登出/刷新后端接口在 P2 时尚未实现，已由下方 P3 补齐。
+- `pnpm install` 提示忽略 `@parcel/watcher` / `esbuild` 构建脚本；不影响 test / typecheck / build，后续如需可执行 `pnpm approve-builds`。
+- Mock 模式下退出登录后，刷新页面仍会读到 Mock 的「已登录」用户（Mock 不校验 Token）；真实后端模式无此问题。
+
+## P3 登出 / 刷新 Token（2026-12-09，已完成）
+
+### 改动
+
+| 文件 | 作用 |
+| --- | --- |
+| `backend/.../security/JwtUtils.java` | 签发时加 `jti`（每次唯一，避免同一秒重复登录得到相同 Token）；解析结果补 `expiresAt` |
+| `backend/.../security/TokenBlacklist.java` | 内存黑名单：Token → 自然过期时间，读取时自动清理过期项 |
+| `backend/.../security/JwtAuthenticationFilter.java` | 解析 Token 后检查黑名单，已登出 Token 直接 HTTP 401 + `20001` |
+| `backend/.../auth/AuthService.java` | `logout` 登记黑名单；`refresh` 校验后签发新 Token；JWT 异常翻译为 `20001/20002` |
+| `backend/.../auth/AuthController.java` | 新增 `POST /api/auth/logout`、`POST /api/auth/refresh`，统一解析 Bearer 头 |
+| `backend/.../auth/dto/TokenResponse.java` | 刷新响应 `{ accessToken, tokenType, expiresIn }` |
+| `frontend/user/src/api/auth.ts`、`stores/user.ts` | 退出登录调用后端 `/api/auth/logout`，无论成功失败都清本地 Token |
+| `frontend/user/src/views/ProfileView.vue`、`mock/index.ts` | 退出菜单 await 登出；Mock 补 logout / refresh 路由 |
+
+### 行为
+
+- 登出：`security.enabled=false` 时允许匿名调用并返回 `{ success: true }`；开启时旧 Token 进入黑名单直到自然过期，之后访问任意 `/api` 返回 HTTP 401 + `20001`。
+- 刷新：用当前 Access Token 换新 Token，**不要求密码**；旧 Token 不拉黑，在原有效期内仍可访问（新旧共存）。已登出或非法 Token 刷新返回 401 + `20001`，已过期返回 401 + `20002`。
+- 前端「退出登录」先调用后端再清本地，避免只清浏览器、服务端 Token 仍可用。
+
+### 验证
+
+| 验证 | 结果 |
+| --- | --- |
+| `.\mvnw.cmd test -Dtest=AuthSessionLifecycleTest,SecurityDisabledIntegrationTest,AuthIntegrationTest` | ✅ 18 tests, 0 failures |
+| `cd backend; .\mvnw.cmd test`（全量） | ✅ **46 tests, 0 failures**，`mvn_exit=0` |
+| `pnpm test` | ✅ **60 tests, 0 failures** |
+| `pnpm typecheck` / `pnpm lint` / `pnpm build` | ✅ 均 exit 0 |
+
+### 已知限制
+
+- 黑名单是单机内存实现，重启即清空；多实例部署需换 Redis 等共享存储。
+- `security.jwt.refresh-window-seconds` 配置暂未启用：按契约「过期前任意时刻可刷新」处理。
+- 前端 401 自动静默续期已由下方 P4 补齐。
+
+## P4 前端静默续期（2026-12-09，已完成）
+
+### 改动
+
+| 文件 | 作用 |
+| --- | --- |
+| `frontend/user/src/utils/auth.ts` | `setToken(token, expiresIn)` 同时记录 `campus-eats-token-expires-at`；新增 `getTokenExpiresAt`、`isTokenExpiringSoon` |
+| `frontend/user/src/utils/request.ts` | 独立 `refreshClient`（避免 401 拦截递归）；请求前临期自动 refresh；HTTP 401 时 refresh 一次并重试原请求；并发刷新共享 Promise |
+| `frontend/user/src/stores/user.ts` | 登录写入 `expiresIn`；并用单例 `loadPromise` 合并 SiteHeader 与路由守卫的并发 load（修复已登录被误判匿名） |
+| `frontend/user/src/utils/auth.spec.ts` | Token 过期时间与临期判断用例 |
+
+### 行为
+
+- 距过期不足 60 秒：请求发出前自动调用 `/api/auth/refresh`，用新 Token 继续原请求。
+- 请求收到 HTTP 401：若本地有 Token，先 refresh 再重试一次；仍失败才清 Token 并跳登录。
+- 多个并发 401 只发一次 refresh，其余请求复用同一个 Promise。
+- 已过期 Token 无法刷新（后端过滤器会先拒绝），最终仍走重新登录，符合契约。
+
+### 验证
+
+| 验证 | 结果 |
+| --- | --- |
+| `pnpm test` | ✅ **61 tests, 0 failures** |
+| `pnpm typecheck` / `pnpm lint` / `pnpm build` | ✅ 均 exit 0 |
+
+## P5 MySQL 可选支持（2026-12-09，代码完成）
+
+### 改动
+
+| 文件 | 作用 |
+| --- | --- |
+| `backend/pom.xml` | 新增 `com.mysql:mysql-connector-j`（runtime，Boot BOM 管理版本 9.7.0） |
+| `backend/src/main/resources/application-mysql.yml` | MySQL datasource、Hikari、`schema-mysql.sql` + `data-mysql.sql`、关闭 H2 控制台 |
+| `backend/src/main/resources/schema-mysql.sql` | MySQL 版建表（AUTO_INCREMENT、utf8mb4、内联索引） |
+| `backend/src/main/resources/data-mysql.sql` | 由 `data.sql` 转换的 `REPLACE INTO` 种子数据 |
+| `backend/.../config/IdentitySequenceInitializer.java` | 加 `@Profile("!mysql")`，避免在 MySQL 上执行 H2 专用 `ALTER ... RESTART` |
+
+### 使用
+
+```bash
+cd backend
+# 先创建数据库 campus_eats，并设置 DB_USERNAME / DB_PASSWORD
+.\mvnw.cmd spring-boot:run -Dspring-boot.run.profiles=mysql
+```
+
+该 profile 默认 `security.enabled=false`，生产需显式 `--security.enabled=true`。
+
+### 验证
+
+| 验证 | 结果 |
+| --- | --- |
+| `mvnw compile` / `dependency:tree` | ✅ 编译通过，`mysql-connector-j:9.7.0:runtime` 已引入 |
+| MySQL 脚本语法校验（H2 MODE=MySQL，同进程执行两个脚本） | ✅ 14 张表、71 条种子语句；category=10、orders=3 |
+| `cd backend; .\mvnw.cmd test` | ✅ 46 tests, 0 failures（H2 默认路径不受影响） |
+| 真实 MySQL 实例启动 | **未执行**（本机无 MySQL/Docker，无法连库验证） |
+
+### 已知限制
+
+- 脚本面向新库；MySQL 的 `CREATE TABLE IF NOT EXISTS` 不会补列，老库升级需手工迁移。
+- `REPLACE INTO` 每次启动会重写种子行（开发数据会被重置），生产建议改为 `INSERT IGNORE` 或 Flyway。
+- `schema-mysql.sql` 只在 H2 MySQL 兼容模式验证过语法，真实 MySQL 首次启动仍需你本地确认。
+
+## P6 Playwright E2E（2026-12-09，已完成）
+
+### 改动
+
+| 文件 | 作用 |
+| --- | --- |
+| `frontend/user/package.json`、`pnpm-lock.yaml` | 新增 devDependency `@playwright/test@1.65.2`，脚本 `test:e2e` |
+| `frontend/user/playwright.config.ts` | 自动启动 5174 端口，注入 `VITE_USE_MOCK=true`、`VITE_AUTH_ENABLED=true`；默认 `channel=msedge` |
+| `frontend/user/e2e/auth.spec.ts` | 5 个场景：未登录跳转、登录持久化、密码错误、点餐→下单→支付、退出登录 |
+| `.gitignore` | 忽略 `test-results/`、`playwright-report/` 等产物 |
+
+### 验证
+
+| 验证 | 结果 |
+| --- | --- |
+| `pnpm test:e2e` | ✅ **5 passed**（约 16s，使用本机 Edge） |
+| 场景 4 主链路 | ✅ 登录 → 商家加购 → 去结算 → 提交订单 → 支付成功 |
+
+### 过程中修复
+
+E2E 暴露了一个真实并发问题：路由守卫和 SiteHeader 同时调用 `userStore.load()`，两次相同的 `/users/me` 请求触发 Axios 重复请求取消，先发出的请求被 abort 后把 profile 重置为匿名，导致「有 Token 却被踢回登录页」。已在 store 内用 `loadPromise` 合并并发 load 修复，对应 E2E「登录持久化」和「退出登录」均通过。
+
+### 已知限制
+
+- 默认依赖本机 Edge；CI 需设置 `PLAYWRIGHT_CHANNEL` 或安装 Chromium。
+- E2E 跑 Mock 模式，不覆盖真实后端联调（真实后端的鉴权/订单由 JUnit 集成测试覆盖）。
+
+## 下一步
+
+P0–P6 全部完成。剩余只有发布动作：
+1. `git commit` + 推送到 `https://gitee.com/lijiaxiang-git/food-delivery.git`（origin 已指向该地址，未提交/未推送）。
+2. 可选：真实 MySQL 实例验证、Redis 版 Token 黑名单、真实后端 E2E。

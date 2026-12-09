@@ -1,9 +1,23 @@
 export interface UserProfile {
   id: number
+  username: string
   nickname: string
   avatarUrl: string
   phone: string
   loggedIn: boolean
+}
+
+export interface LoginPayload {
+  username: string
+  password: string
+}
+
+export interface LoginResponse {
+  accessToken: string
+  tokenType: string
+  /** 有效期（秒） */
+  expiresIn: number
+  user: UserProfile
 }
 
 export interface UserOverview {

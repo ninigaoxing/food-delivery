@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { login, logout } from './auth'
 import { getCart } from './cart'
 import { getOrders } from './order'
 import { getAvailableCoupons } from './promotion'
@@ -48,5 +49,25 @@ describe('接口契约一致性（Mock 数据源）', () => {
     expect(Object.keys(addresses[0]).sort()).toEqual(
       ['building', 'campus', 'detail', 'id', 'isDefault', 'phone', 'receiver', 'tag'].sort(),
     )
+  })
+
+  it('登录返回 accessToken 与用户信息', async () => {
+    const result = await login({ username: '13800138000', password: '123456' })
+    expect(result.accessToken).toBeTruthy()
+    expect(result.tokenType).toBe('Bearer')
+    expect(result.expiresIn).toBeGreaterThan(0)
+    expect(result.user.loggedIn).toBe(true)
+    expect(result.user.nickname).toBe('李同学')
+  })
+
+  it('密码错误返回认证错误码 20001', async () => {
+    await expect(login({ username: '13800138000', password: 'wrong' })).rejects.toMatchObject({
+      code: 20001,
+    })
+  })
+
+  it('登出返回 success', async () => {
+    const result = await logout()
+    expect(result.success).toBe(true)
   })
 })

@@ -1,0 +1,31 @@
+# 可选 MySQL 配置：启动时加 --spring.profiles.active=mysql
+#
+# 前置：
+#   1. 已创建数据库（默认 campus_eats，可用 DB_URL 覆盖）
+#   2. 环境变量 DB_USERNAME / DB_PASSWORD 提供账号密码，禁止写进仓库
+#   3. 首次启动会自动执行 schema-mysql.sql + data-mysql.sql
+#
+# 本 profile 默认关闭鉴权便于本地验证；生产请通过 --security.enabled=true 覆盖。
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:mysql://127.0.0.1:3306/campus_eats?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:}
+    hikari:
+      pool-name: campus-eats-mysql-pool
+      maximum-pool-size: 10
+      minimum-idle: 2
+  h2:
+    console:
+      enabled: false
+  sql:
+    init:
+      mode: always
+      encoding: UTF-8
+      schema-locations: classpath:schema-mysql.sql
+      data-locations: classpath:data-mysql.sql
+
+security:
+  # MySQL 多用于本地验证，默认关闭鉴权；生产部署务必改为 true 或用环境变量覆盖
+  enabled: false

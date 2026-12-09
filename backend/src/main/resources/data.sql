@@ -91,9 +91,9 @@ VALUES (2, 1, '满 20 减 8', 2000, 800, '2026-10-30 23:59:59', 0);
 MERGE INTO coupon (id, user_id, name, threshold_fen, discount_fen, expire_time, deleted) KEY (id)
 VALUES (3, 1, '奶茶专享 满 30 减 12', 3000, 1200, '2026-10-29 23:59:59', 0);
 
--- 用户
-MERGE INTO users (id, nickname, avatar_url, phone, deleted) KEY (id)
-VALUES (1, '李同学', '', '13800138000', 0);
+-- 用户：演示账号 13800138000 / 123456（密码为 BCrypt 摘要，禁止在代码或日志中记录明文）
+MERGE INTO users (id, username, password_hash, nickname, avatar_url, phone, deleted) KEY (id)
+VALUES (1, '13800138000', '$2a$10$En2mzxsFGoLQtCqsRGhDiesFrBsWkMhA/8VPozoOU0aXWQQFvSbui', '李同学', '', '13800138000', 0);
 
 -- 收货地址
 MERGE INTO address (id, user_id, receiver, phone, campus, building, detail, tag, is_default, deleted) KEY (id)
