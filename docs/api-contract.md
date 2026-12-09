@@ -163,6 +163,19 @@
 `UserProfile`：`{ id, username, nickname, avatarUrl, phone, loggedIn }`
 `UserOverview`：`{ orderCount, totalAmountFen, couponCount }`
 
+### 2.9 AI 点餐助手
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| POST | `/api/ai/chat` | 入参 `{ message }`，返回助手回复与本次调用的工具 |
+
+`AiChatResponse`：`{ reply, source, actions: string[] }`
+
+- `source`：`llm`（真实大模型）/ `rule`（未配置 `AI_API_KEY` 或调用失败的规则兜底）/ `mock`（前端 Mock）；
+- `actions`：本次执行的工具名，如 `searchDishes`、`getOrderStatus`、`addToCart`；
+- 后端只在服务端读取 `AI_API_KEY`，前端任何请求/响应都不包含 Key；
+- 工具调用走真实业务接口：查菜品、查当前用户订单、加购物车，因此返回内容与数据库一致。
+
 ## 3. 金额与时间示例
 
 - 接口返回 `payAmountFen = 3500` → 前端渲染 `¥35`，提交时回传整数 `3500`。

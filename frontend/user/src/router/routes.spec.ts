@@ -5,6 +5,7 @@ import router from './index'
 const paths = [
   '/',
   '/login',
+  '/assistant',
   '/category',
   '/shop/1',
   '/cart',

@@ -42,8 +42,7 @@ test('密码错误时登录页内联提示，不跳转', async ({ page }) => {
   expect(page.url()).toContain('/login')
 })
 
-test('登录后可完成点餐 → 下单 → 支付主链路', async ({ page }) => {
-  await login(page)
+test('登录后可完成点餐 → 下单 → 支付主链路', async ({ page }) => {  await login(page)
   await page.goto('/shop/1')
 
   await expect(page.getByText('一食堂麻辣香锅（紫荆店）').first()).toBeVisible()
@@ -59,6 +58,14 @@ test('登录后可完成点餐 → 下单 → 支付主链路', async ({ page })
 
   await expect(page).toHaveURL(/\/pay\/result\//)
   await expect(page.getByText('支付成功', { exact: true })).toBeVisible()
+})
+
+test('AI 助手可基于 Mock 菜品数据回复推荐', async ({ page }) => {
+  await login(page)
+  await page.goto('/assistant')
+  await page.getByRole('button', { name: '推荐一杯奶茶' }).click()
+
+  await expect(page.getByText(/珍珠奶茶/).last()).toBeVisible()
 })
 
 test('退出登录清除 Token 并回到登录页', async ({ page }) => {

@@ -51,7 +51,7 @@ src/
 ├─ styles/       # tailwind.css（@theme 令牌）、element.scss（Element Plus 主题变量）
 ├─ types/        # 与接口契约一致的 TS 类型与错误码枚举
 ├─ utils/        # request（Axios）、auth（Token/401）、money（金额）、format、order（状态映射）
-└─ views/        # 页面级组件（11 个页面 + 404）
+└─ views/        # 页面级组件（12 个页面 + 404）
 ```
 
 ## 环境变量
@@ -106,6 +106,7 @@ src/
 | --- | --- |
 | `/` | 首页（搜索、分类入口、Banner、限时优惠、推荐商家） |
 | `/login` | 登录页（账号密码、回跳地址、演示账号提示） |
+| `/assistant` | AI 点餐助手（推荐菜品、查订单；后端有 Key 时走 LLM，无 Key 走规则兜底） |
 | `/category` | 分类页（筛选 + 商家列表 + 结果统计） |
 | `/shop/:id` | 商家详情点餐页（三栏：分类 / 菜品 / 本店购物车） |
 | `/cart` | 购物车页 |

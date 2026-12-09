@@ -26,6 +26,9 @@
       </div>
 
       <div class="flex items-center gap-4">
+        <RouterLink to="/assistant" class="text-sm text-gray-600 hover:text-brand">
+          AI 助手
+        </RouterLink>
         <RouterLink to="/cart" class="relative text-sm text-gray-600 hover:text-brand">
           购物车
           <span

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { login, logout } from './auth'
+import { chatWithAssistant } from './ai'
 import { getCart } from './cart'
 import { getOrders } from './order'
 import { getAvailableCoupons } from './promotion'
@@ -69,5 +70,12 @@ describe('接口契约一致性（Mock 数据源）', () => {
   it('登出返回 success', async () => {
     const result = await logout()
     expect(result.success).toBe(true)
+  })
+
+  it('AI 助手返回 reply / source / actions', async () => {
+    const result = await chatWithAssistant('想喝奶茶，帮我推荐')
+    expect(result.source).toBe('mock')
+    expect(result.reply).toContain('珍珠奶茶')
+    expect(result.actions).toContain('searchDishes')
   })
 })

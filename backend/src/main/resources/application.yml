@@ -36,6 +36,19 @@ security:
     expire-seconds: 7200
     refresh-window-seconds: 1800
 
+# 超时未支付自动取消（PENDING_PAY 超过 minutes 分钟后取消并回补库存）
+order:
+  timeout:
+    enabled: true
+    minutes: 15
+    scan-interval-ms: 60000
+
+# AI 点餐助手：密钥只走环境变量 AI_API_KEY；未配置时自动降级为规则助手
+ai:
+  api-key: ${AI_API_KEY:}
+  base-url: ${AI_BASE_URL:https://api.deepseek.com}
+  model: ${AI_MODEL:deepseek-chat}
+
 springdoc:
   api-docs:
     path: /v3/api-docs

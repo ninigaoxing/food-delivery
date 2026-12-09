@@ -1,0 +1,168 @@
+package com.campus.eats.ai;
+
+import com.campus.eats.constant.ErrorCode;
+import com.campus.eats.exception.BizException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * AI 点餐助手：优先用 LLM + Function Calling 调用真实业务接口；
+ * 未配置 API Key 或调用失败时，降级为规则推荐/订单查询，保证本地可演示。
+ */
+@Service
+public class AiAssistantService {
+
+    private static final Logger log = LoggerFactory.getLogger(AiAssistantService.class);
+    private static final Pattern ORDER_NO = Pattern.compile("CE\\d{10,}");
+    private static final List<String> FOOD_KEYWORDS = List.of("奶茶", "炸鸡", "面", "饭", "水果", "香锅", "套餐");
+    private static final int MAX_TOOL_ROUNDS = 3;
+
+    private static final String SYSTEM_PROMPT = """
+            你是校园外卖点餐助手。回答要简洁、中文、面向学生。
+            需要真实数据时必须调用工具，不要编造菜品、价格、库存或订单状态：
+            - 推荐菜品/找菜：调用 searchDishes；
+            - 查订单：调用 getOrderStatus；
+            - 用户明确要加购：调用 addToCart。
+            金额用“元”展示（分除以 100）。如果工具返回失败，如实告知用户。
+            """;
+
+    private final LlmClient llmClient;
+    private final AiToolService toolService;
+
+    public AiAssistantService(LlmClient llmClient, AiToolService toolService) {
+        this.llmClient = llmClient;
+        this.toolService = toolService;
+    }
+
+    public AiChatResponse chat(String message) {
+        String text = message == null ? "" : message.trim();
+        if (text.isEmpty()) {
+            throw BizException.of(ErrorCode.PARAM_INVALID, "请输入想咨询的内容");
+        }
+        if (llmClient.available()) {
+            try {
+                AiChatResponse response = chatWithLlm(text);
+                if (response != null) {
+                    return response;
+                }
+            } catch (Exception ex) {
+                // 不打印请求体/密钥；只记录异常类型，避免泄漏用户输入与凭证
+                log.warn("LLM 调用失败，降级规则助手：{}", ex.getClass().getSimpleName());
+            }
+        }
+        return ruleBasedReply(text);
+    }
+
+    private AiChatResponse chatWithLlm(String text) {
+        List<LlmMessage> messages = new ArrayList<>();
+        messages.add(LlmMessage.system(SYSTEM_PROMPT));
+        messages.add(LlmMessage.user(text));
+        List<String> actions = new ArrayList<>();
+
+        for (int round = 0; round < MAX_TOOL_ROUNDS; round++) {
+            LlmReply reply = llmClient.chat(messages, tools());
+            if (reply.toolCalls() == null || reply.toolCalls().isEmpty()) {
+                if (reply.content() == null || reply.content().isBlank()) {
+                    return null;
+                }
+                return new AiChatResponse(reply.content(), "llm", actions);
+            }
+            messages.add(LlmMessage.assistant(reply.content(), reply.toolCalls()));
+            for (LlmToolCall call : reply.toolCalls()) {
+                String result = toolService.execute(call.name(), call.arguments());
+                actions.add(call.name());
+                messages.add(LlmMessage.tool(call.id(), result));
+            }
+        }
+        return null;
+    }
+
+    private AiChatResponse ruleBasedReply(String text) {
+        Matcher matcher = ORDER_NO.matcher(text);
+        if (matcher.find()) {
+            Map<String, Object> order = toolService.orderStatus(matcher.group());
+            if (Boolean.TRUE.equals(order.get("found"))) {
+                return new AiChatResponse(
+                        "订单 " + order.get("orderNo") + " 当前状态：" + order.get("statusText") + "。",
+                        "rule", List.of("getOrderStatus"));
+            }
+            return new AiChatResponse("没有查到这个订单，请确认订单号是否完整。", "rule", List.of("getOrderStatus"));
+        }
+
+        boolean wantsRecommendation = text.contains("推荐") || text.contains("吃什么") || text.contains("饿")
+                || FOOD_KEYWORDS.stream().anyMatch(text::contains);
+        if (wantsRecommendation) {
+            String keyword = FOOD_KEYWORDS.stream().filter(text::contains).findFirst().orElse("");
+            Map<String, Object> result = toolService.searchDishes(keyword, null);
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> dishes = (List<Map<String, Object>>) result.get("dishes");
+            if (dishes == null || dishes.isEmpty()) {
+                return new AiChatResponse("没有找到匹配的在售菜品，换个关键词试试？", "rule", List.of("searchDishes"));
+            }
+            StringBuilder reply = new StringBuilder("给你推荐：");
+            for (int i = 0; i < Math.min(3, dishes.size()); i++) {
+                Map<String, Object> dish = dishes.get(i);
+                if (i > 0) {
+                    reply.append("；");
+                }
+                reply.append(dish.get("name")).append("，")
+                        .append(yuan(dish.get("priceFen"))).append(" 元");
+            }
+            reply.append("。可以在对应商家页加购。");
+            return new AiChatResponse(reply.toString(), "rule", List.of("searchDishes"));
+        }
+
+        return new AiChatResponse(
+                "我可以帮你推荐菜品、按预算找吃的、查订单状态。配置 AI_API_KEY 后还支持自由对话和自动加购。",
+                "rule", List.of());
+    }
+
+    private List<Map<String, Object>> tools() {
+        List<Map<String, Object>> tools = new ArrayList<>();
+        tools.add(tool("searchDishes", "按关键字和最高价格搜索在售菜品",
+                Map.of(
+                        "keyword", Map.of("type", "string", "description", "菜品关键字，如 奶茶/炸鸡，可为空"),
+                        "maxPriceFen", Map.of("type", "integer", "description", "最高价格，单位分")),
+                List.of()));
+        tools.add(tool("getOrderStatus", "按订单号查询当前用户自己的订单状态",
+                Map.of("orderNo", Map.of("type", "string", "description", "CE 开头的订单号")),
+                List.of("orderNo")));
+        tools.add(tool("addToCart", "把指定菜品加入当前用户购物车",
+                Map.of(
+                        "dishId", Map.of("type", "integer", "description", "菜品 id"),
+                        "quantity", Map.of("type", "integer", "description", "数量，至少 1")),
+                List.of("dishId", "quantity")));
+        return tools;
+    }
+
+    private Map<String, Object> tool(String name, String description,
+                                     Map<String, Object> properties, List<String> required) {
+        Map<String, Object> parameters = new LinkedHashMap<>();
+        parameters.put("type", "object");
+        parameters.put("properties", properties);
+        if (!required.isEmpty()) {
+            parameters.put("required", required);
+        }
+        return Map.of(
+                "type", "function",
+                "function", Map.of(
+                        "name", name,
+                        "description", description,
+                        "parameters", parameters));
+    }
+
+    private String yuan(Object fen) {
+        long value = fen instanceof Number number ? number.longValue() : 0L;
+        return BigDecimal.valueOf(value).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP).toPlainString();
+    }
+}

@@ -1,0 +1,79 @@
+package com.campus.eats.ai;
+
+import com.campus.eats.constant.ErrorCode;
+import com.campus.eats.exception.BizException;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+class AiAssistantServiceTest {
+
+    private final LlmClient llmClient = mock(LlmClient.class);
+    private final AiToolService toolService = mock(AiToolService.class);
+    private final AiAssistantService service = new AiAssistantService(llmClient, toolService);
+
+    @Test
+    void noApiKeyFallsBackToRuleBasedRecommendation() {
+        when(llmClient.available()).thenReturn(false);
+        when(toolService.searchDishes(eq("奶茶"), eq(null))).thenReturn(Map.of(
+                "dishes", List.of(Map.of(
+                        "dishId", 201,
+                        "name", "珍珠奶茶",
+                        "priceFen", 1200,
+                        "shopId", 2))));
+
+        AiChatResponse response = service.chat("想喝奶茶，帮我推荐");
+
+        assertThat(response.source()).isEqualTo("rule");
+        assertThat(response.reply()).contains("珍珠奶茶").contains("12.00");
+        assertThat(response.actions()).contains("searchDishes");
+    }
+
+    @Test
+    void orderNumberInMessageQueriesOrderStatus() {
+        when(llmClient.available()).thenReturn(false);
+        when(toolService.orderStatus("CE20261209123456789012")).thenReturn(Map.of(
+                "found", true,
+                "orderNo", "CE20261209123456789012",
+                "status", "DELIVERING",
+                "statusText", "配送中"));
+
+        AiChatResponse response = service.chat("帮我查订单 CE20261209123456789012 到哪了");
+
+        assertThat(response.reply()).contains("配送中");
+        assertThat(response.actions()).contains("getOrderStatus");
+    }
+
+    @Test
+    void llmToolCallLoopExecutesToolThenReturnsFinalAnswer() {
+        when(llmClient.available()).thenReturn(true);
+        when(llmClient.chat(anyList(), anyList())).thenReturn(
+                new LlmReply("", List.of(new LlmToolCall("call_1", "searchDishes", "{\"keyword\":\"奶茶\"}"))),
+                new LlmReply("推荐你喝珍珠奶茶，12 元。", List.of()));
+        when(toolService.execute(eq("searchDishes"), anyString()))
+                .thenReturn("{\"dishes\":[{\"dishId\":201,\"name\":\"珍珠奶茶\",\"priceFen\":1200}]}");
+
+        AiChatResponse response = service.chat("推荐一杯奶茶");
+
+        assertThat(response.source()).isEqualTo("llm");
+        assertThat(response.reply()).contains("珍珠奶茶");
+        assertThat(response.actions()).containsExactly("searchDishes");
+    }
+
+    @Test
+    void blankMessageRejected() {
+        assertThatThrownBy(() -> service.chat("  "))
+                .isInstanceOf(BizException.class)
+                .extracting(ex -> ((BizException) ex).getCode())
+                .isEqualTo(ErrorCode.PARAM_INVALID.getCode());
+    }
+}

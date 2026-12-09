@@ -5,6 +5,7 @@ import { AUTH_ENABLED, getToken } from '@/utils/auth'
 const routes: RouteRecordRaw[] = [
   { path: '/', name: 'home', component: () => import('@/views/HomeView.vue') },
   { path: '/login', name: 'login', component: () => import('@/views/LoginView.vue') },
+  { path: '/assistant', name: 'assistant', component: () => import('@/views/AssistantView.vue') },
   { path: '/category', name: 'category', component: () => import('@/views/CategoryView.vue') },
   { path: '/shop/:id', name: 'shop', component: () => import('@/views/ShopView.vue') },
   { path: '/cart', name: 'cart', component: () => import('@/views/CartView.vue') },

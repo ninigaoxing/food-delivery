@@ -498,6 +498,49 @@ const routes: Route[] = [
       ok({ accessToken: 'mock-access-token-refreshed', tokenType: 'Bearer', expiresIn: 7200 }),
   },
 
+  {
+    method: 'post',
+    pattern: /^\/ai\/chat$/,
+    handler: ({ body }) => {
+      const message = String(body.message ?? '').trim()
+      if (!message) return fail(ErrorCode.PARAM_INVALID, '请输入想咨询的内容')
+
+      const orderNo = message.match(/CE\d{10,}/)?.[0]
+      if (orderNo) {
+        const order = db.orders.find((item) => item.orderNo === orderNo)
+        return ok({
+          reply: order
+            ? `订单 ${order.orderNo} 当前状态：${order.statusText}。`
+            : '没有查到这个订单，请确认订单号是否完整。',
+          source: 'mock',
+          actions: ['getOrderStatus'],
+        })
+      }
+
+      if (/推荐|吃什么|奶茶|炸鸡|面|饭/.test(message)) {
+        const keyword = ['奶茶', '炸鸡', '面', '饭'].find((item) => message.includes(item)) ?? ''
+        const dishes = db.dishes
+          .filter((dish) => !dish.soldOut && (!keyword || dish.name.includes(keyword)))
+          .slice(0, 3)
+        if (dishes.length > 0) {
+          return ok({
+            reply: `给你推荐：${dishes
+              .map((dish) => `${dish.name}，${(dish.priceFen / 100).toFixed(2)} 元`)
+              .join('；')}。可以在对应商家页加购。`,
+            source: 'mock',
+            actions: ['searchDishes'],
+          })
+        }
+      }
+
+      return ok({
+        reply: '我可以帮你推荐菜品、查订单状态；配置 AI_API_KEY 后支持自由对话和自动加购。',
+        source: 'mock',
+        actions: [],
+      })
+    },
+  },
+
   { method: 'get', pattern: /^\/users\/me$/, handler: () => ok(db.userProfile) },
   { method: 'get', pattern: /^\/users\/me\/overview$/, handler: () => ok(db.userOverview) },
 ]

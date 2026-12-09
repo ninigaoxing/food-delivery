@@ -7,8 +7,8 @@
 
 | 模块 | 状态 | 验证 |
 | --- | --- | --- |
-| 用户端 `frontend/user` | 已实现（11 页面 / 61 Vitest / 5 E2E） | `pnpm test`：61 个；`pnpm test:e2e`：5 个（2026-12-09） |
-| 后端 `backend` | 已实现（8 Controller / 13 实体） | `.\mvnw.cmd test`：52 个测试通过（2026-12-09） |
+| 用户端 `frontend/user` | 已实现（12 页面 / 62 Vitest / 6 E2E） | `pnpm test`：62 个；`pnpm test:e2e`：6 个（2026-12-09） |
+| 后端 `backend` | 已实现（9 Controller / 13 实体） | `.\mvnw.cmd test`：59 个测试通过（2026-12-09） |
 | JWT 登录（P0） | ✅ 已完成 | 见下方 P0 记录 |
 | README「当前进度」 | ✅ 已完成（P1） | 后端改为「已实现」并补充启动方式，见下方 P1 记录 |
 | 订单状态机测试（P1） | ✅ 已完成 | 新增 15 个测试，覆盖下单/支付/取消/完成，见下方 P1 记录 |
@@ -323,6 +323,47 @@ E2E 暴露了一个真实并发问题：路由守卫和 SiteHeader 同时调用 
 - 仍使用 `REPLACE INTO` 种子数据，没有 Flyway/Liquibase 迁移。
 - Token 黑名单是单机内存实现。
 - 支付仍是 Mock，无真实支付渠道。
+
+## P8 AI 点餐助手（2026-12-09，已完成基础版）
+
+### 架构
+
+```text
+AssistantView (Vue)
+  → POST /api/ai/chat
+  → AiAssistantService
+      → LlmClient（OpenAI 兼容 / DeepSeek，Key 仅后端环境变量）
+      → Function Calling：searchDishes / getOrderStatus / addToCart
+      → 无 Key 或调用失败：规则兜底
+```
+
+### 改动
+
+| 文件 | 作用 |
+| --- | --- |
+| `backend/.../ai/OpenAiLlmClient.java` | OpenAI 兼容 Chat Completions + tool_calls 解析，Key 只读 `AI_API_KEY` |
+| `backend/.../ai/AiAssistantService.java` | 最多 3 轮工具调用循环；无 Key/异常时规则推荐与订单查询 |
+| `backend/.../ai/AiToolService.java` | 工具执行：查在售菜品、查当前用户订单、加购物车 |
+| `backend/.../ai/AiChatController.java` | `POST /api/ai/chat` |
+| `frontend/user/src/views/AssistantView.vue` | 聊天页、快捷问题、来源/工具提示 |
+| `frontend/user/src/api/ai.ts`、`types/ai.ts`、Mock | 前端 API 与 Mock 兜底 |
+
+### 验证
+
+| 验证 | 结果 |
+| --- | --- |
+| `AiAssistantServiceTest` | ✅ 4 tests：规则推荐、订单查询、LLM 工具循环、空消息校验 |
+| `AiChatIntegrationTest` | ✅ 3 tests：真实 H2 菜品/订单数据、无 Key 降级 |
+| 假 LLM HTTP 服务 + 真实后端 | ✅ 返回 `source=llm`、`actions=[searchDishes]`、回复「推荐你喝珍珠奶茶」 |
+| 后端全量 | ✅ **59 tests, 0 failures** |
+| 前端 Vitest / E2E | ✅ 62 tests / 6 E2E（新增 AI 助手 E2E） |
+
+### 已知限制
+
+- 没有真实 LLM API Key，未对 DeepSeek/OpenAI 线上接口做付费调用；已用 **OpenAI 兼容的假服务**验证请求/响应与工具循环。
+- 目前非流式（一次性返回），SSE 流式输出尚未实现。
+- 没有 30–50 条评测集与准确率/延迟统计，下一步补。
+- AI 只能查询/加购，不能直接提交订单或支付（有意的安全边界）。
 
 ## 发布
 
