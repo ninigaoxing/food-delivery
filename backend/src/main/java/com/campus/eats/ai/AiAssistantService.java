@@ -138,14 +138,16 @@ public class AiAssistantService {
         messages.addAll(sessionStore.history(sessionId));
         messages.add(LlmMessage.user(text));
         List<String> actions = new ArrayList<>();
+        LlmUsage usage = LlmUsage.empty();
 
         for (int round = 0; round < MAX_TOOL_ROUNDS; round++) {
             LlmReply reply = llmClient.stream(messages, tools(), onToken);
+            usage = usage.plus(reply.usage());
             if (reply.toolCalls() == null || reply.toolCalls().isEmpty()) {
                 if (reply.content() == null || reply.content().isBlank()) {
                     return null;
                 }
-                return new AiChatResponse(reply.content(), "llm", actions);
+                return new AiChatResponse(reply.content(), "llm", actions, usage);
             }
             messages.add(LlmMessage.assistant(reply.content(), reply.toolCalls()));
             for (LlmToolCall call : reply.toolCalls()) {
@@ -163,14 +165,16 @@ public class AiAssistantService {
         messages.addAll(sessionStore.history(sessionId));
         messages.add(LlmMessage.user(text));
         List<String> actions = new ArrayList<>();
+        LlmUsage usage = LlmUsage.empty();
 
         for (int round = 0; round < MAX_TOOL_ROUNDS; round++) {
             LlmReply reply = llmClient.chat(messages, tools());
+            usage = usage.plus(reply.usage());
             if (reply.toolCalls() == null || reply.toolCalls().isEmpty()) {
                 if (reply.content() == null || reply.content().isBlank()) {
                     return null;
                 }
-                return new AiChatResponse(reply.content(), "llm", actions);
+                return new AiChatResponse(reply.content(), "llm", actions, usage);
             }
             messages.add(LlmMessage.assistant(reply.content(), reply.toolCalls()));
             for (LlmToolCall call : reply.toolCalls()) {

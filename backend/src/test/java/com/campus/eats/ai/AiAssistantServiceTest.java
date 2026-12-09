@@ -94,6 +94,22 @@ class AiAssistantServiceTest {
     }
 
     @Test
+    void usageIsAggregatedAcrossToolRounds() {
+        when(llmClient.available()).thenReturn(true);
+        when(llmClient.chat(anyList(), anyList())).thenReturn(
+                new LlmReply("", List.of(new LlmToolCall("call_1", "searchDishes", "{}")),
+                        new LlmUsage(100, 10, 110)),
+                new LlmReply("最终回答", List.of(), new LlmUsage(200, 20, 220)));
+        when(toolService.execute(eq("searchDishes"), anyString())).thenReturn("{}");
+
+        AiChatResponse response = service.chat("推荐奶茶", "usage-session");
+
+        assertThat(response.usage().promptTokens()).isEqualTo(300);
+        assertThat(response.usage().completionTokens()).isEqualTo(30);
+        assertThat(response.usage().totalTokens()).isEqualTo(330);
+    }
+
+    @Test
     void multiTurnSessionPassesHistoryToNextCall() {
         when(llmClient.available()).thenReturn(true);
         when(llmClient.chat(anyList(), anyList())).thenReturn(

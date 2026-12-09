@@ -86,7 +86,8 @@ public class OpenAiLlmClient implements LlmClient {
         Map<String, Object> message = (Map<String, Object>) choices.get(0).get("message");
         String content = message == null ? null : (String) message.get("content");
         List<LlmToolCall> toolCalls = parseToolCalls(message);
-        return new LlmReply(content == null ? "" : content, toolCalls);
+        LlmUsage usage = parseUsage(root.get("usage"));
+        return new LlmReply(content == null ? "" : content, toolCalls, usage);
     }
 
     @Override
@@ -100,6 +101,7 @@ public class OpenAiLlmClient implements LlmClient {
         body.put("model", model);
         body.put("temperature", 0.2);
         body.put("stream", true);
+        body.put("stream_options", Map.of("include_usage", true));
         body.put("messages", messages.stream().map(this::toMessageMap).toList());
         if (tools != null && !tools.isEmpty()) {
             body.put("tools", tools);
@@ -130,6 +132,7 @@ public class OpenAiLlmClient implements LlmClient {
         }
 
         StringBuilder content = new StringBuilder();
+        LlmUsage usage = LlmUsage.empty();
         Map<Integer, ToolCallBuilder> builders = new TreeMap<>();
         try (Stream<String> lines = response.body()) {
             Iterator<String> iterator = lines.iterator();
@@ -152,6 +155,7 @@ public class OpenAiLlmClient implements LlmClient {
                     continue;
                 }
                 List<Map<String, Object>> choices = (List<Map<String, Object>>) chunk.get("choices");
+                usage = usage.plus(parseUsage(chunk.get("usage")));
                 if (choices == null || choices.isEmpty()) {
                     continue;
                 }
@@ -199,7 +203,21 @@ public class OpenAiLlmClient implements LlmClient {
                         builder.name,
                         builder.arguments.toString()))
                 .toList();
-        return new LlmReply(content.toString(), toolCalls);
+        return new LlmReply(content.toString(), toolCalls, usage);
+    }
+
+    private LlmUsage parseUsage(Object raw) {
+        if (!(raw instanceof Map<?, ?> usage)) {
+            return LlmUsage.empty();
+        }
+        long prompt = number(usage.get("prompt_tokens"));
+        long completion = number(usage.get("completion_tokens"));
+        long total = number(usage.get("total_tokens"));
+        return new LlmUsage(prompt, completion, total > 0 ? total : prompt + completion);
+    }
+
+    private long number(Object value) {
+        return value instanceof Number number ? number.longValue() : 0L;
     }
 
     private Map<String, Object> toMessageMap(LlmMessage message) {        Map<String, Object> map = new LinkedHashMap<>();

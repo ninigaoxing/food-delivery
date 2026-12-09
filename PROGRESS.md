@@ -8,7 +8,7 @@
 | 模块 | 状态 | 验证 |
 | --- | --- | --- |
 | 用户端 `frontend/user` | 已实现（12 页面 / 62 Vitest / 7 E2E） | `pnpm test`：62 个；`pnpm test:e2e`：6 个 + 真实后端 1 个（2026-12-09） |
-| 后端 `backend` | 已实现（9 Controller / 13 实体） | `.\mvnw.cmd test`：65 个测试通过（2026-12-09） |
+| 后端 `backend` | 已实现（9 Controller / 13 实体） | `.\mvnw.cmd test`：67 个测试通过（2026-12-09） |
 | JWT 登录（P0） | ✅ 已完成 | 见下方 P0 记录 |
 | README「当前进度」 | ✅ 已完成（P1） | 后端改为「已实现」并补充启动方式，见下方 P1 记录 |
 | 订单状态机测试（P1） | ✅ 已完成 | 新增 15 个测试，覆盖下单/支付/取消/完成，见下方 P1 记录 |
@@ -455,15 +455,17 @@ AssistantView (Vue)
 | 验证 | 结果 |
 | --- | --- |
 | 多轮（真实 DeepSeek，同一 session） | ✅ 第一问「想喝奶茶」→ 第二问「那有什么推荐？」能延续奶茶上下文 |
-| `GET /api/ai/metrics` | ✅ 2 次请求：`successRate=100.0`、`avgLatencyMs=1666`、`p95LatencyMs=1701` |
-| 后端全量 | ✅ **65 tests, 0 failures** |
+| `GET /api/ai/metrics` | ✅ 2 次请求：`successRate=100.0`、`avgLatencyMs=2061`、`p95LatencyMs=2607`、`totalTokens=3047` |
+| Token 用量（普通） | ✅ 单次 `prompt=1397 / completion=67 / total=1464` |
+| Token 用量（流式） | ✅ 第二次请求后累计 `totalTokens=3047`，SSE 的 usage 也能解析 |
+| 后端全量 | ✅ **67 tests, 0 failures** |
 | 前端 Vitest / Mock E2E | ✅ 62 tests / 6 passed |
 
 ### 已知限制
 
 - 会话记忆是单机内存 + 30 分钟 TTL，多实例需换 Redis。
 - 只保存最终文本，不保存工具调用中间态；长对话会丢弃最早消息。
-- 指标只有延迟/成功率，没有 token 用量与费用统计。
+- 指标包含延迟/成功率与 token 数，但没有按模型价格换算成金额；费用需按 provider 单价自行计算。
 
 ## 发布
 

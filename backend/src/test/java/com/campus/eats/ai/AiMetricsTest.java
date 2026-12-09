@@ -25,6 +25,19 @@ class AiMetricsTest {
     }
 
     @Test
+    void tokenUsageIsAggregated() {
+        AiMetrics metrics = new AiMetrics();
+        metrics.record(10, true, new LlmUsage(100, 20, 120));
+        metrics.record(20, false, new LlmUsage(50, 10, 60));
+
+        Map<String, Object> snapshot = metrics.snapshot();
+
+        assertThat(snapshot.get("promptTokens")).isEqualTo(150L);
+        assertThat(snapshot.get("completionTokens")).isEqualTo(30L);
+        assertThat(snapshot.get("totalTokens")).isEqualTo(180L);
+    }
+
+    @Test
     void emptySnapshotDoesNotDivideByZero() {
         Map<String, Object> snapshot = new AiMetrics().snapshot();
 

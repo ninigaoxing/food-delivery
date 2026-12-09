@@ -46,7 +46,7 @@ public class AiChatController {
             AiChatResponse response = aiAssistantService.chat(
                     request == null ? null : request.message(),
                     request == null ? null : request.sessionId());
-            aiMetrics.record(elapsedMs(start), true);
+            aiMetrics.record(elapsedMs(start), true, response.usage());
             return Result.ok(response);
         } catch (RuntimeException ex) {
             aiMetrics.record(elapsedMs(start), false);
@@ -77,7 +77,7 @@ public class AiChatController {
                 AiChatResponse response = aiAssistantService.streamChat(message, sessionId,
                         token -> send(emitter, "delta", token));
                 send(emitter, "done", jsonMapper.writeValueAsString(response));
-                aiMetrics.record(elapsedMs(start), true);
+                aiMetrics.record(elapsedMs(start), true, response.usage());
                 emitter.complete();
             } catch (Exception ex) {
                 aiMetrics.record(elapsedMs(start), false);

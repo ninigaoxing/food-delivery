@@ -23,14 +23,26 @@ public class AiMetrics {
     private final LongAdder requests = new LongAdder();
     private final LongAdder failures = new LongAdder();
     private final LongAdder totalLatencyMs = new LongAdder();
+    private final LongAdder promptTokens = new LongAdder();
+    private final LongAdder completionTokens = new LongAdder();
+    private final LongAdder totalTokens = new LongAdder();
     private final Deque<Long> samples = new ArrayDeque<>();
 
     public void record(long latencyMs, boolean success) {
+        record(latencyMs, success, LlmUsage.empty());
+    }
+
+    public void record(long latencyMs, boolean success, LlmUsage usage) {
         requests.increment();
         if (!success) {
             failures.increment();
         }
         totalLatencyMs.add(Math.max(0, latencyMs));
+        if (usage != null) {
+            promptTokens.add(usage.promptTokens());
+            completionTokens.add(usage.completionTokens());
+            totalTokens.add(usage.totalTokens());
+        }
         synchronized (samples) {
             samples.addLast(Math.max(0, latencyMs));
             while (samples.size() > MAX_SAMPLES) {
@@ -49,6 +61,9 @@ public class AiMetrics {
         result.put("successRate", total == 0 ? 0.0 : Math.round((total - failed) * 10000.0 / total) / 100.0);
         result.put("avgLatencyMs", total == 0 ? 0 : latencySum / total);
         result.put("p95LatencyMs", p95());
+        result.put("promptTokens", promptTokens.sum());
+        result.put("completionTokens", completionTokens.sum());
+        result.put("totalTokens", totalTokens.sum());
         return result;
     }
 
