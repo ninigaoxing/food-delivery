@@ -245,14 +245,23 @@ cd backend
 | --- | --- |
 | `mvnw compile` / `dependency:tree` | ✅ 编译通过，`mysql-connector-j:9.7.0:runtime` 已引入 |
 | MySQL 脚本语法校验（H2 MODE=MySQL，同进程执行两个脚本） | ✅ 14 张表、71 条种子语句；category=10、orders=3 |
+| 真实 MySQL 8.0.29（127.0.0.1:3307） | ✅ 自动建 14 张表；10 分类 / 3 订单；登录、订单查询、购物车写入均成功 |
 | `cd backend; .\mvnw.cmd test` | ✅ 46 tests, 0 failures（H2 默认路径不受影响） |
-| 真实 MySQL 实例启动 | **未执行**（本机无 MySQL/Docker，无法连库验证） |
+
+### 本机配置（2026-12-09）
+
+- 复用已有的 MySQL 8.0.29 二进制（`D:\mysql\mysql-8.0.29-winx64`），给 FoodDelivery 单独初始化数据目录
+  `D:\mysql\fooddelivery-data`，监听 `127.0.0.1:3307`，不影响 3306 上 Pathloom 的实例。
+- 数据库 `campus_eats`，业务账号 `campus`（仅授权该库）；密码只存在用户环境变量 `DB_PASSWORD` 中，未写入仓库。
+- 环境变量：`DB_URL` / `DB_USERNAME` / `DB_PASSWORD`，以及避开 Steam 占用 8080 的 `SERVER_PORT=8082`、`VITE_PROXY_TARGET=http://localhost:8082`。
+- 开机自启：`D:\mysql\start-fooddelivery-mysql.ps1` + 启动目录 `FoodDeliveryMySQL.cmd`；停止脚本 `D:\mysql\stop-fooddelivery-mysql.ps1`。
+- 验证链路：Vite `5173` → 后端 `8082` → MySQL `3307`；`/api/categories`、`/api/orders`、`/api/auth/login` 与购物车写入均成功。
 
 ### 已知限制
 
 - 脚本面向新库；MySQL 的 `CREATE TABLE IF NOT EXISTS` 不会补列，老库升级需手工迁移。
 - `REPLACE INTO` 每次启动会重写种子行（开发数据会被重置），生产建议改为 `INSERT IGNORE` 或 Flyway。
-- `schema-mysql.sql` 只在 H2 MySQL 兼容模式验证过语法，真实 MySQL 首次启动仍需你本地确认。
+- 本机实例使用非默认 3307 端口与独立数据目录；换机器或部署时仍需自行建库并配置 `DB_*` 环境变量。
 
 ## P6 Playwright E2E（2026-12-09，已完成）
 

@@ -148,7 +148,9 @@ cd backend
 - 演示账号：`13800138000` / `123456`（仅种子数据，生产务必替换）。
 - dev profile 默认 `security.enabled=false`（固定用户 `bootstrap-user-id=1`）；把 `application-dev.yml` 里改为 `true` 即可验证 JWT 鉴权：未登录访问 `/api/orders` 返回 401 + `20001`，Token 过期返回 401 + `20002`。
 - 测试：`.\mvnw.cmd test`，当前 **46 个 JUnit 用例**全部通过（含鉴权、登出/刷新与订单状态机）。
-- MySQL 可选（已内置）：先创建数据库 `campus_eats`，设置环境变量 `DB_USERNAME` / `DB_PASSWORD`，然后 `.\mvnw.cmd spring-boot:run -Dspring-boot.run.profiles=mysql`。`application-mysql.yml` 会自动执行 `schema-mysql.sql` + `data-mysql.sql`；该 profile 默认关闭鉴权，生产请加 `--security.enabled=true`。本机未安装 MySQL 实例，脚本只在 H2 的 MySQL 兼容模式做过语法校验，实际连接需在本地 MySQL 验证。
+- MySQL 可选（已内置）：先创建数据库 `campus_eats`，设置环境变量 `DB_USERNAME` / `DB_PASSWORD`，然后 `.\mvnw.cmd spring-boot:run -Dspring-boot.run.profiles=mysql`。`application-mysql.yml` 会自动执行 `schema-mysql.sql` + `data-mysql.sql`；该 profile 默认关闭鉴权，生产请加 `--security.enabled=true`。
+- 已在本地 MySQL 8.0.29 实例完成建库、种子数据、登录与订单读写验证（本机使用独立的 3307 端口，连接信息通过 `DB_URL` / `DB_USERNAME` / `DB_PASSWORD` 环境变量注入）。
+- 端口被占用时：后端可用 `SERVER_PORT=8082` 覆盖，前端对应设置 `VITE_PROXY_TARGET=http://localhost:8082` 后再 `pnpm dev`。
 
 ## 开发约定
 

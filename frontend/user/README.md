@@ -64,7 +64,7 @@ src/
 | `VITE_USE_MOCK` | `true` 使用本地 Mock（后端可不启动），`false` 请求真实后端 |
 | `VITE_AUTH_ENABLED` | `true` 启用登录页、路由守卫与 401 跳转；`false` 免登录联调（需与后端 `security.enabled` 配套） |
 
-切到真实后端只需设置 `VITE_USE_MOCK=false` 并保证 `VITE_API_BASE_URL` 指向后端，**业务代码无需改动**。
+切到真实后端只需设置 `VITE_USE_MOCK=false` 并保证 `VITE_API_BASE_URL` 指向后端，**业务代码无需改动**。如果后端不在 8080，先设置进程环境变量 `VITE_PROXY_TARGET=http://localhost:8082`（`vite.config.ts` 会读取它）再启动 `pnpm dev`。
 
 ## 登录与鉴权
 
