@@ -26,10 +26,14 @@ foreach ($case in $cases) {
         $latencies += $latency
 
         $actions = @($response.data.actions)
-        $actionOk = if ([string]::IsNullOrEmpty($case.expectedAction)) {
-            $actions.Count -eq 0
-        } else {
-            $actions -contains $case.expectedAction
+        $expectedActions = @($case.expectedAction -split '\|')
+        $actionOk = $false
+        foreach ($expected in $expectedActions) {
+            if ([string]::IsNullOrEmpty($expected)) {
+                if ($actions.Count -eq 0) { $actionOk = $true }
+            } elseif ($actions -contains $expected) {
+                $actionOk = $true
+            }
         }
         $keywordOk = [string]::IsNullOrEmpty($case.expectedKeyword) -or
             ($response.data.reply -like "*$($case.expectedKeyword)*")

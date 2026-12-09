@@ -94,6 +94,22 @@ class AiAssistantServiceTest {
     }
 
     @Test
+    void faqFallbackUsesKnowledgeBase() {
+        when(llmClient.available()).thenReturn(false);
+        when(toolService.knowledgeBase(anyString())).thenReturn(Map.of(
+                "documents", List.of(Map.of(
+                        "id", "refund",
+                        "title", "退款规则",
+                        "content", "未接单时取消会自动退款。"))));
+
+        AiChatResponse response = service.chat("可以退款吗");
+
+        assertThat(response.source()).isEqualTo("rule");
+        assertThat(response.reply()).contains("退款规则").contains("自动退款");
+        assertThat(response.actions()).containsExactly("searchKnowledge");
+    }
+
+    @Test
     void usageIsAggregatedAcrossToolRounds() {
         when(llmClient.available()).thenReturn(true);
         when(llmClient.chat(anyList(), anyList())).thenReturn(

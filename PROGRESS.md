@@ -8,7 +8,7 @@
 | 模块 | 状态 | 验证 |
 | --- | --- | --- |
 | 用户端 `frontend/user` | 已实现（12 页面 / 62 Vitest / 7 E2E） | `pnpm test`：62 个；`pnpm test:e2e`：6 个 + 真实后端 1 个（2026-12-09） |
-| 后端 `backend` | 已实现（9 Controller / 13 实体） | `.\mvnw.cmd test`：67 个测试通过（2026-12-09） |
+| 后端 `backend` | 已实现（9 Controller / 13 实体） | `.\mvnw.cmd test`：74 个测试通过（2026-12-09） |
 | JWT 登录（P0） | ✅ 已完成 | 见下方 P0 记录 |
 | README「当前进度」 | ✅ 已完成（P1） | 后端改为「已实现」并补充启动方式，见下方 P1 记录 |
 | 订单状态机测试（P1） | ✅ 已完成 | 新增 15 个测试，覆盖下单/支付/取消/完成，见下方 P1 记录 |
@@ -364,8 +364,8 @@ AssistantView (Vue)
 | AI 安全边界 | ✅ 提示词注入/索要 Key 被拒；>500 字返回 `10001`；单用户第 21 次/分钟被限流 |
 | 后端全量 | ✅ **65 tests, 0 failures** |
 | 前端 Vitest / E2E | ✅ 62 tests / 6 Mock E2E + 1 真实后端 E2E（新增 AI 助手 E2E） |
-| AI 评测（规则基线） | ✅ 30/30 通过，平均 56ms（`scripts/eval-ai.ps1`） |
-| AI 评测（真实 DeepSeek） | ✅ 30/30 通过，平均 1.34s、P95 2.28s |
+| AI 评测（规则基线） | ✅ 35/35 通过，平均 9ms、P95 22ms（`scripts/eval-ai.ps1`） |
+| AI 评测（真实 DeepSeek） | ✅ 35/35 通过，平均 1.55s、P95 2.44s |
 
 ### 已知限制
 
@@ -458,7 +458,7 @@ AssistantView (Vue)
 | `GET /api/ai/metrics` | ✅ 2 次请求：`successRate=100.0`、`avgLatencyMs=2061`、`p95LatencyMs=2607`、`totalTokens=3047` |
 | Token 用量（普通） | ✅ 单次 `prompt=1397 / completion=67 / total=1464` |
 | Token 用量（流式） | ✅ 第二次请求后累计 `totalTokens=3047`，SSE 的 usage 也能解析 |
-| 后端全量 | ✅ **67 tests, 0 failures** |
+| 后端全量 | ✅ **74 tests, 0 failures** |
 | 前端 Vitest / Mock E2E | ✅ 62 tests / 6 passed |
 
 ### 已知限制
@@ -466,6 +466,33 @@ AssistantView (Vue)
 - 会话记忆是单机内存 + 30 分钟 TTL，多实例需换 Redis。
 - 只保存最终文本，不保存工具调用中间态；长对话会丢弃最早消息。
 - 指标包含延迟/成功率与 token 数，但没有按模型价格换算成金额；费用需按 provider 单价自行计算。
+
+## P13 RAG 知识库检索（2026-12-09，已完成）
+
+### 改动
+
+| 文件 | 作用 |
+| --- | --- |
+| `backend/.../ai/AiKnowledgeBase.java` | 8 条规则知识（配送/配送费/取消/退款/优惠券/支付/发票/骑手），关键词打分检索 Top3 |
+| `backend/.../ai/AiToolService.java` | 新增 `searchKnowledge` 工具 |
+| `backend/.../ai/AiAssistantService.java` | 提示词加入知识库工具；无 Key 时规则兜底也会检索知识库 |
+| `docs/ai-eval-cases.json` | 新增 5 条规则类评测（配送/退款/优惠券/支付/发票） |
+
+### 验证
+
+| 验证 | 结果 |
+| --- | --- |
+| 真实 DeepSeek「可以退款吗」 | ✅ `actions=[searchKnowledge]`，回答区分未接单/已接单/到账时间 |
+| 35 条真实评测 | ✅ **35/35**，平均 1547ms，P95 2444ms |
+| 35 条规则基线 | ✅ 35/35，平均 9ms，P95 22ms |
+| 后端全量 | ✅ **74 tests, 0 failures** |
+| 规则基线与 LLM | ✅ 都可以通过 searchKnowledge 命中规则 |
+
+### 已知限制
+
+- 当前是**关键词检索**，不是 embedding/向量库；语义相近但字面不同的问法可能召回失败。
+- 知识库是代码内静态文档，后续应迁到数据库/对象存储，并加引用链接。
+- 35 条评测集仍是小样本，不能宣称任意问题 100%。
 
 ## 发布
 

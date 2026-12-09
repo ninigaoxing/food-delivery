@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | 用户端 `frontend/user` | ✅ 已实现 | 12 个页面（10 个业务页面 + 登录页 + AI 助手），内置 Mock 可独立运行；62 个 Vitest + 7 个 Playwright E2E（6 Mock + 1 真实后端） |
 | 接口契约 `docs/api-contract.md` | ✅ 已定义 | 前后端唯一事实来源，含 20+ 接口、错误码分段 |
-| 后端 `backend/` | ✅ 已实现 | Spring Boot 4.1.1 + Java 21：9 个 Controller（7 业务 + 认证 + AI）、13 个 JPA 实体、36 个接口、67 个 JUnit 测试；H2 默认，JWT 登录/登出/刷新已接入，见 `openspec/changes/implement-backend/` |
+| 后端 `backend/` | ✅ 已实现 | Spring Boot 4.1.1 + Java 21：9 个 Controller（7 业务 + 认证 + AI）、13 个 JPA 实体、36 个接口、74 个 JUnit 测试；H2 默认，JWT 登录/登出/刷新已接入，见 `openspec/changes/implement-backend/` |
 | 商家端 `frontend/merchant` | ⏳ 未开始 | — |
 | 管理端 `frontend/manage` | ⏳ 未开始 | — |
 
@@ -50,9 +50,9 @@
 - JWT 登录：`POST /api/auth/login` 账号密码 + BCrypt 校验，签发无状态 Token；登出用内存黑名单使旧 Token 立即失效，`/api/auth/refresh` 支持旧 Token 换新；`security.enabled` 总开关保留，关闭时用固定用户联调
 - 订单状态机：下单（待支付）→ 支付（待接单）→ 接单/配送 → 完成，支付、取消、确认收货均校验当前状态，非法流转返回 `40002`
 - 库存与超时：下单原子扣减库存、取消/超时回补；`PENDING_PAY` 超过 15 分钟自动取消（定时任务扫描，条件更新保证幂等）
-- AI 点餐助手：`POST /api/ai/chat`（普通）与 `/api/ai/chat/stream`（SSE），支持 `sessionId` 多轮记忆与 `/api/ai/metrics` 延迟/成功率观测；LLM Function Calling 调用菜品/商家/订单/购物车工具；未配置 `AI_API_KEY` 时自动降级为规则助手
+- AI 点餐助手：`POST /api/ai/chat`（普通）与 `/api/ai/chat/stream`（SSE），支持 `sessionId` 多轮记忆、`/api/ai/metrics` 延迟/成功率/token 观测；Function Calling 调菜品/商家/订单/购物车，`searchKnowledge` 检索配送/退款/优惠券等规则；未配置 `AI_API_KEY` 时自动降级规则助手
 - AI 安全边界：输入 ≤ 500 字；提示词注入/密钥索取直接拒绝；每用户 60 秒最多 20 次
-- AI 评测：30 条固定用例；真实 DeepSeek 30/30，平均 1.34s、P95 2.28s；规则兜底 P95 56ms，详见 `docs/ai-evaluation.md`
+- AI 评测：35 条固定用例；真实 DeepSeek 35/35，平均 1.55s、P95 2.44s；规则基线 35/35、P95 22ms，详见 `docs/ai-evaluation.md`
 - 统一响应格式、参数校验、全局异常处理；金额一律以「分」为单位的整数传输，时间统一 `yyyy-MM-dd HH:mm:ss`
 - 数据层：H2 文件库 + Spring Data JPA，种子数据与前端 Mock 同源
 
@@ -66,7 +66,7 @@
 | 前端请求 | Axios（统一拦截 + `Result` 解包 + 内置 Mock 适配器） |
 | 前端测试 | Vitest（62 个用例）+ Playwright E2E（7 个场景，含真实 MySQL 后端）+ ESLint / Prettier / Stylelint / vue-tsc |
 | 后端（已实现） | Spring Boot 4.1.1 + Java 21 + Maven Wrapper；Spring Web / Validation / Data JPA / Security / Actuator；JJWT 0.12.6；H2 2.4（文件模式） |
-| 后端测试 | JUnit 5（67 个用例，含鉴权、登出/刷新、订单状态机、库存与超时、AI 工具循环/流式/多轮/指标/安全边界）+ spring-boot-starter-test |
+| 后端测试 | JUnit 5（74 个用例，含鉴权、登出/刷新、订单状态机、库存与超时、AI 工具/流式/多轮/指标/知识库/安全边界）+ spring-boot-starter-test |
 | AI 助手 | OpenAI 兼容 Chat Completions + Function Calling（默认 DeepSeek）；SSE 流式输出；Key 只在后端环境变量，无 Key 时规则兜底 |
 | 数据库 | H2 默认（零配置）；MySQL 可选，已内置 `mysql-connector-j`、`mysql` profile 与 MySQL 建表/种子脚本 |
 | 包管理 | pnpm（前端 `frontend/user`）；Maven Wrapper（后端 `backend/mvnw.cmd`） |
@@ -156,7 +156,7 @@ cd backend
 - dev profile 默认 `security.enabled=false`（固定用户 `bootstrap-user-id=1`）；把 `application-dev.yml` 里改为 `true` 即可验证 JWT 鉴权：未登录访问 `/api/orders` 返回 401 + `20001`，Token 过期返回 401 + `20002`。
 - 开启鉴权（`security.enabled=true`）时必须提供 `SECURITY_JWT_SECRET`（至少 32 字节），否则启动失败；本地 dev 关闭鉴权，会自动生成临时随机密钥（重启后登录态失效）。PowerShell 示例：`$env:SECURITY_JWT_SECRET = '<32位以上随机字符串>'`。
 - AI 助手：设置 `AI_API_KEY`（OpenAI 兼容接口，默认 DeepSeek）后启用真实 LLM；可用 `AI_BASE_URL` / `AI_MODEL` 覆盖。不配置时自动降级为规则推荐/订单查询，前端不接触 Key。
-- 测试：`.\mvnw.cmd test`，当前 **67 个 JUnit 用例**全部通过（含鉴权、登出/刷新、订单状态机、库存与超时、AI 工具循环/流式/多轮/指标/安全边界）。
+- 测试：`.\mvnw.cmd test`，当前 **74 个 JUnit 用例**全部通过（含鉴权、登出/刷新、订单状态机、库存与超时、AI 工具/流式/多轮/指标/知识库/安全边界）。
 - CI：仓库根目录执行 `powershell -ExecutionPolicy Bypass -File scripts/ci.ps1`，会跑后端测试 + 前端 test/typecheck/build。
 - MySQL 可选（已内置）：先创建数据库 `campus_eats`，设置环境变量 `DB_USERNAME` / `DB_PASSWORD`，然后 `.\mvnw.cmd spring-boot:run -Dspring-boot.run.profiles=mysql`。`application-mysql.yml` 会自动执行 `schema-mysql.sql` + `data-mysql.sql`；该 profile 默认关闭鉴权，生产请加 `--security.enabled=true`。
 - 已在本地 MySQL 8.0.29 实例完成建库、种子数据、登录与订单读写验证（本机使用独立的 3307 端口，连接信息通过 `DB_URL` / `DB_USERNAME` / `DB_PASSWORD` 环境变量注入）。

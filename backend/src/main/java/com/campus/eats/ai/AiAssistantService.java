@@ -39,6 +39,7 @@ public class AiAssistantService {
             需要真实数据时必须调用工具，不要编造菜品、价格、库存或订单状态：
             - 推荐菜品/找菜：调用 searchDishes；
             - 推荐商家/按评分找店：调用 searchShops；
+            - 配送/退款/优惠券/发票/支付规则：调用 searchKnowledge；
             - 查订单：调用 getOrderStatus；
             - 用户明确要加购：调用 addToCart。
             用户说“饿了/随便推荐”但没指定类型时，直接调用 searchDishes（keyword 可为空），不要只反问。
@@ -198,6 +199,18 @@ public class AiAssistantService {
             return new AiChatResponse("没有查到这个订单，请确认订单号是否完整。", "rule", List.of("getOrderStatus"));
         }
 
+        Map<String, Object> knowledge = toolService.knowledgeBase(text);
+        if (knowledge != null) {
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> documents = (List<Map<String, Object>>) knowledge.get("documents");
+            if (documents != null && !documents.isEmpty()) {
+                Map<String, Object> first = documents.get(0);
+                return new AiChatResponse(
+                        first.get("title") + "：" + first.get("content"),
+                        "rule", List.of("searchKnowledge"));
+            }
+        }
+
         boolean wantsShopRecommendation = text.contains("店") || text.contains("商家") || text.contains("评分");
         if (wantsShopRecommendation) {
             Map<String, Object> result = toolService.searchShops(null,
@@ -262,6 +275,9 @@ public class AiAssistantService {
                         "keyword", Map.of("type", "string", "description", "商家关键字，可为空"),
                         "minRating", Map.of("type", "number", "description", "最低评分，如 4.5")),
                 List.of()));
+        tools.add(tool("searchKnowledge", "检索配送、退款、优惠券、发票、支付等规则",
+                Map.of("query", Map.of("type", "string", "description", "用户的问题")),
+                List.of("query")));
         tools.add(tool("getOrderStatus", "按订单号查询当前用户自己的订单状态",
                 Map.of("orderNo", Map.of("type", "string", "description", "CE 开头的订单号")),
                 List.of("orderNo")));

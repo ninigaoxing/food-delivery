@@ -28,16 +28,18 @@ public class AiToolService {
     private final ShopRepository shopRepository;
     private final CartService cartService;
     private final CurrentUser currentUser;
+    private final AiKnowledgeBase knowledgeBase;
     private final JsonMapper jsonMapper;
 
     public AiToolService(DishRepository dishRepository, OrderRepository orderRepository,
                          ShopRepository shopRepository, CartService cartService,
-                         CurrentUser currentUser, JsonMapper jsonMapper) {
+                         CurrentUser currentUser, AiKnowledgeBase knowledgeBase, JsonMapper jsonMapper) {
         this.dishRepository = dishRepository;
         this.orderRepository = orderRepository;
         this.shopRepository = shopRepository;
         this.cartService = cartService;
         this.currentUser = currentUser;
+        this.knowledgeBase = knowledgeBase;
         this.jsonMapper = jsonMapper;
     }
 
@@ -51,6 +53,7 @@ public class AiToolService {
             case "searchShops" -> searchShops(
                     args.get("keyword") == null ? null : String.valueOf(args.get("keyword")),
                     args.get("minRating") == null ? null : Double.valueOf(String.valueOf(args.get("minRating"))));
+            case "searchKnowledge" -> knowledgeBase(args.get("query") == null ? "" : String.valueOf(args.get("query")));
             case "getOrderStatus" -> orderStatus(String.valueOf(args.getOrDefault("orderNo", "")));
             case "addToCart" -> addToCart(
                     Long.parseLong(String.valueOf(args.getOrDefault("dishId", "0"))),
@@ -105,6 +108,10 @@ public class AiToolService {
             }
         }
         return Map.of("shops", shops);
+    }
+
+    public Map<String, Object> knowledgeBase(String query) {
+        return Map.of("documents", knowledgeBase.search(query, 3));
     }
 
     public Map<String, Object> orderStatus(String orderNo) {
