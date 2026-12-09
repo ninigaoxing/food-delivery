@@ -3,8 +3,12 @@ import { getToken, handleUnauthorized } from '@/utils/auth'
 import type { AiChatResponse } from '@/types'
 
 /** AI 点餐助手（非流式，Mock 与降级场景使用）。 */
-export function chatWithAssistant(message: string): Promise<AiChatResponse> {
-  return http<AiChatResponse>({ method: 'POST', url: '/ai/chat', data: { message } })
+export function chatWithAssistant(message: string, sessionId?: string): Promise<AiChatResponse> {
+  return http<AiChatResponse>({
+    method: 'POST',
+    url: '/ai/chat',
+    data: { message, sessionId },
+  })
 }
 
 export interface AiStreamHandlers {
@@ -18,6 +22,7 @@ export interface AiStreamHandlers {
  */
 export async function chatWithAssistantStream(
   message: string,
+  sessionId: string | undefined,
   handlers: AiStreamHandlers,
 ): Promise<void> {
   const baseURL = import.meta.env.VITE_API_BASE_URL ?? '/api'
@@ -28,7 +33,7 @@ export async function chatWithAssistantStream(
       'Content-Type': 'application/json',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
-    body: JSON.stringify({ message }),
+    body: JSON.stringify({ message, sessionId }),
   })
 
   if (response.status === 401) {

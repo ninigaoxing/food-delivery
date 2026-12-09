@@ -1,6 +1,8 @@
 /** AI 点餐助手类型。 */
 export interface AiChatPayload {
   message: string
+  /** 多轮会话 id；为空时后端按单轮处理 */
+  sessionId?: string
 }
 
 export interface AiChatResponse {

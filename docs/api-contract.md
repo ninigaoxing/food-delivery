@@ -167,8 +167,12 @@
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| POST | `/api/ai/chat` | 普通对话，入参 `{ message }`，返回助手回复与本次调用的工具 |
+| POST | `/api/ai/chat` | 普通对话，入参 `{ message, sessionId? }`，返回助手回复与本次调用的工具 |
 | POST | `/api/ai/chat/stream` | SSE 流式对话，`text/event-stream`；事件见下 |
+| GET | `/api/ai/metrics` | AI 请求观测：`{ requests, failures, successRate, avgLatencyMs, p95LatencyMs }` |
+
+- `sessionId` 可选，最长 64 字符；后端按它保存最近 6 轮（12 条）消息，30 分钟过期。为空则按单轮处理。
+- 多轮记忆和指标均为单机内存实现，重启后清空；生产应换 Redis + Micrometer。
 
 `AiChatResponse`：`{ reply, source, actions: string[] }`
 

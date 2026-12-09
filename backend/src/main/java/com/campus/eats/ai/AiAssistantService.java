@@ -47,22 +47,32 @@ public class AiAssistantService {
 
     private final LlmClient llmClient;
     private final AiToolService toolService;
+    private final AiSessionStore sessionStore;
 
-    public AiAssistantService(LlmClient llmClient, AiToolService toolService) {
+    public AiAssistantService(LlmClient llmClient, AiToolService toolService,
+                              AiSessionStore sessionStore) {
         this.llmClient = llmClient;
         this.toolService = toolService;
+        this.sessionStore = sessionStore;
     }
 
     public AiChatResponse chat(String message) {
+        return chat(message, null);
+    }
+
+    public AiChatResponse chat(String message, String sessionId) {
         String text = message == null ? "" : message.trim();
         validate(text);
         if (isSensitive(text)) {
-            return sensitiveRefusal();
+            AiChatResponse refusal = sensitiveRefusal();
+            sessionStore.appendTurn(sessionId, text, refusal.reply());
+            return refusal;
         }
         if (llmClient.available()) {
             try {
-                AiChatResponse response = chatWithLlm(text);
+                AiChatResponse response = chatWithLlm(text, sessionId);
                 if (response != null) {
+                    sessionStore.appendTurn(sessionId, text, response.reply());
                     return response;
                 }
             } catch (Exception ex) {
@@ -70,7 +80,9 @@ public class AiAssistantService {
                 log.warn("LLM 调用失败，降级规则助手：{}", ex.getClass().getSimpleName());
             }
         }
-        return ruleBasedReply(text);
+        AiChatResponse fallback = ruleBasedReply(text);
+        sessionStore.appendTurn(sessionId, text, fallback.reply());
+        return fallback;
     }
 
     /**
@@ -78,11 +90,16 @@ public class AiAssistantService {
      * 工具调用循环结束后返回完整回复；无 Key/失败时把规则回复一次性推出。
      */
     public AiChatResponse streamChat(String message, Consumer<String> onToken) {
+        return streamChat(message, null, onToken);
+    }
+
+    public AiChatResponse streamChat(String message, String sessionId, Consumer<String> onToken) {
         String text = message == null ? "" : message.trim();
         validate(text);
         if (isSensitive(text)) {
             AiChatResponse refusal = sensitiveRefusal();
             onToken.accept(refusal.reply());
+            sessionStore.appendTurn(sessionId, text, refusal.reply());
             return refusal;
         }
 
@@ -93,27 +110,32 @@ public class AiAssistantService {
         };
         if (llmClient.available()) {
             try {
-                AiChatResponse response = streamWithLlm(text, forward);
+                AiChatResponse response = streamWithLlm(text, sessionId, forward);
                 if (response != null) {
+                    sessionStore.appendTurn(sessionId, text, response.reply());
                     return response;
                 }
             } catch (Exception ex) {
                 log.warn("LLM 流式调用失败，降级规则助手：{}", ex.getClass().getSimpleName());
                 if (emitted.length() > 0) {
-                    return new AiChatResponse(
+                    AiChatResponse partial = new AiChatResponse(
                             emitted + "\n\n（生成中断，请重试）", "llm", List.of());
+                    sessionStore.appendTurn(sessionId, text, partial.reply());
+                    return partial;
                 }
             }
         }
 
         AiChatResponse fallback = ruleBasedReply(text);
         onToken.accept(fallback.reply());
+        sessionStore.appendTurn(sessionId, text, fallback.reply());
         return fallback;
     }
 
-    private AiChatResponse streamWithLlm(String text, Consumer<String> onToken) {
+    private AiChatResponse streamWithLlm(String text, String sessionId, Consumer<String> onToken) {
         List<LlmMessage> messages = new ArrayList<>();
         messages.add(LlmMessage.system(SYSTEM_PROMPT));
+        messages.addAll(sessionStore.history(sessionId));
         messages.add(LlmMessage.user(text));
         List<String> actions = new ArrayList<>();
 
@@ -135,8 +157,10 @@ public class AiAssistantService {
         return null;
     }
 
-    private AiChatResponse chatWithLlm(String text) {        List<LlmMessage> messages = new ArrayList<>();
+    private AiChatResponse chatWithLlm(String text, String sessionId) {
+        List<LlmMessage> messages = new ArrayList<>();
         messages.add(LlmMessage.system(SYSTEM_PROMPT));
+        messages.addAll(sessionStore.history(sessionId));
         messages.add(LlmMessage.user(text));
         List<String> actions = new ArrayList<>();
 

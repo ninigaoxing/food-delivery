@@ -8,7 +8,10 @@
             可以帮你推荐菜品、查订单；配置 AI_API_KEY 后支持自由对话与自动加购。
           </p>
         </div>
-        <el-tag size="small" type="info">Function Calling</el-tag>
+        <div class="flex items-center gap-2">
+          <el-tag size="small" type="info">Function Calling</el-tag>
+          <el-button size="small" @click="newSession">新对话</el-button>
+        </div>
       </div>
     </div>
 
@@ -95,16 +98,33 @@ interface ChatMessage {
 }
 
 const useMock = import.meta.env.VITE_USE_MOCK === 'true'
+const SESSION_KEY = 'campus-eats-ai-session'
 const quickPrompts = ['推荐一杯奶茶', '30 元以内吃什么', '帮我查订单 CE202610130001']
-const messages = ref<ChatMessage[]>([
-  {
-    role: 'assistant',
-    text: '你好，我是校园外卖 AI 助手。可以帮你按口味/预算推荐菜品，或查询订单状态。',
-  },
-])
+const greeting: ChatMessage = {
+  role: 'assistant',
+  text: '你好，我是校园外卖 AI 助手。可以帮你按口味/预算推荐菜品，或查询订单状态。',
+}
+const messages = ref<ChatMessage[]>([{ ...greeting }])
 const input = ref('')
 const loading = ref(false)
 const messagesEl = ref<HTMLElement>()
+
+function createSessionId(): string {
+  if (typeof crypto !== 'undefined' && crypto.randomUUID) {
+    return crypto.randomUUID()
+  }
+  return `s-${Date.now()}-${Math.random().toString(16).slice(2)}`
+}
+
+const sessionId = ref(localStorage.getItem(SESSION_KEY) ?? createSessionId())
+localStorage.setItem(SESSION_KEY, sessionId.value)
+
+function newSession(): void {
+  sessionId.value = createSessionId()
+  localStorage.setItem(SESSION_KEY, sessionId.value)
+  messages.value = [{ ...greeting }]
+  input.value = ''
+}
 
 function sourceLabel(source: string): string {
   if (source === 'llm') return '大模型'
@@ -138,7 +158,7 @@ async function send(preset?: string): Promise<void> {
 
   try {
     if (useMock) {
-      const result = await chatWithAssistant(text)
+      const result = await chatWithAssistant(text, sessionId.value)
       messages.value[assistantIndex] = {
         role: 'assistant',
         text: result.reply,
@@ -146,7 +166,7 @@ async function send(preset?: string): Promise<void> {
         actions: result.actions,
       }
     } else {
-      await chatWithAssistantStream(text, {
+      await chatWithAssistantStream(text, sessionId.value, {
         onDelta: append,
         onDone: (result) => {
           messages.value[assistantIndex].text = result.reply

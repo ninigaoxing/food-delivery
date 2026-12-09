@@ -11,8 +11,8 @@
 
 | 指标 | 数值 |
 | --- | --- |
-| 后端接口 | 35 个（9 个 Controller、13 个实体） |
-| 后端测试 | 62 个 JUnit，0 失败 |
+| 后端接口 | 36 个（9 个 Controller、13 个实体） |
+| 后端测试 | 65 个 JUnit，0 失败 |
 | 前端页面 | 12 个页面 + 404 |
 | 前端单测 | 62 个 Vitest |
 | E2E | 7 个（6 Mock + 1 真实 MySQL 后端） |
@@ -110,6 +110,14 @@ Provider 的 `stream:true` 返回 `data:` 行；后端用 Java HttpClient 逐行
 
 30 条固定用例，覆盖推荐、订单、预算、安全边界；脚本校验 `code`、`actions`、关键字和延迟。调优前真实 DeepSeek 27/30，补 `searchShops` 和提示词后 30/30。**这是固定集回归结果，不代表任意问题 100% 正确**，样本量也偏小，后续应扩到 100+ 并做人工复核。
 
+### Q15：多轮对话怎么做的？
+
+前端生成并持久化 `sessionId` 到 localStorage，每次请求带上；后端 `AiSessionStore` 按 sessionId 保存最近 12 条 user/assistant 消息（30 分钟 TTL），调用 LLM 前拼在 system 后面。只存最终文本，不存工具中间态，避免上下文膨胀；单机内存，多实例应换 Redis。前端有「新对话」按钮重置 session。
+
+### Q16：AI 的延迟/成功率怎么观测？
+
+`AiMetrics` 记录请求数、失败数、总延迟和最近 500 次样本，`/api/ai/metrics` 返回成功率和 P95。实测两次真实 DeepSeek 请求：成功率 100%、平均 1666ms、P95 1701ms。目前没有 token 用量/费用统计，下一步可解析 provider 的 `usage`。
+
 ### Q13：为什么 H2 和 MySQL 都支持？
 
 H2 零配置，适合测试和本地快速启动；MySQL 用于真实环境验证。两套 schema/seed 脚本分开，MySQL 用 `mysql` profile；测试用 H2 内存库，保证快和隔离。生产应上 Flyway 做版本化迁移，而不是每次 `REPLACE INTO`。
@@ -131,12 +139,12 @@ H2 零配置，适合测试和本地快速启动；MySQL 用于真实环境验�
 > - 基于 Function Calling + SSE 实现 AI 点餐助手，调用菜品/商家/订单/购物车工具，支持流式输出与规则降级
 > - 设计 30 条评测集，真实 DeepSeek 调优后 30/30，平均 1.34s、P95 2.28s
 > - JWT 登录/登出/刷新 + BCrypt + Token 黑名单；前端 401 静默续期
-> - 库存原子扣减、取消/超时幂等回补；62 个 JUnit + 62 个 Vitest + 7 个 E2E
+> - 库存原子扣减、取消/超时幂等回补；65 个 JUnit + 62 个 Vitest + 7 个 E2E
 
 ### Java 后端方向
 
-> - Spring Boot 4 + JPA + Security，35 个 REST 接口、13 个实体；JWT 无状态鉴权与统一错误码
-> - 订单状态机、库存并发控制、15 分钟超时取消；62 个集成测试覆盖鉴权/状态流转/并发
+> - Spring Boot 4 + JPA + Security，36 个 REST 接口、13 个实体；JWT 无状态鉴权与统一错误码
+> - 订单状态机、库存并发控制、15 分钟超时取消；65 个集成测试覆盖鉴权/状态流转/并发
 > - H2/MySQL 双模式、本地 CI 脚本、接口契约文档
 
 ## 6. 演示顺序（3 分钟）

@@ -3,6 +3,7 @@ package com.campus.eats.ai;
 import com.campus.eats.constant.ErrorCode;
 import com.campus.eats.exception.BizException;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import java.util.List;
 import java.util.Map;
@@ -14,6 +15,8 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -21,7 +24,8 @@ class AiAssistantServiceTest {
 
     private final LlmClient llmClient = mock(LlmClient.class);
     private final AiToolService toolService = mock(AiToolService.class);
-    private final AiAssistantService service = new AiAssistantService(llmClient, toolService);
+    private final AiSessionStore sessionStore = new AiSessionStore();
+    private final AiAssistantService service = new AiAssistantService(llmClient, toolService, sessionStore);
 
     @Test
     void noApiKeyFallsBackToRuleBasedRecommendation() {
@@ -87,6 +91,24 @@ class AiAssistantServiceTest {
         assertThat(tokens).containsExactly("推荐", "珍珠奶茶");
         assertThat(response.source()).isEqualTo("llm");
         assertThat(response.reply()).isEqualTo("推荐珍珠奶茶");
+    }
+
+    @Test
+    void multiTurnSessionPassesHistoryToNextCall() {
+        when(llmClient.available()).thenReturn(true);
+        when(llmClient.chat(anyList(), anyList())).thenReturn(
+                new LlmReply("回复一", List.of()),
+                new LlmReply("回复二", List.of()));
+
+        service.chat("第一问", "session-1");
+        service.chat("第二问", "session-1");
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<LlmMessage>> captor = ArgumentCaptor.forClass(List.class);
+        verify(llmClient, times(2)).chat(captor.capture(), anyList());
+        List<LlmMessage> secondCall = captor.getAllValues().get(1);
+        assertThat(secondCall).extracting(LlmMessage::content)
+                .contains("第一问", "回复一", "第二问");
     }
 
     @Test

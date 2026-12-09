@@ -8,7 +8,7 @@
 | 模块 | 状态 | 验证 |
 | --- | --- | --- |
 | 用户端 `frontend/user` | 已实现（12 页面 / 62 Vitest / 7 E2E） | `pnpm test`：62 个；`pnpm test:e2e`：6 个 + 真实后端 1 个（2026-12-09） |
-| 后端 `backend` | 已实现（9 Controller / 13 实体） | `.\mvnw.cmd test`：62 个测试通过（2026-12-09） |
+| 后端 `backend` | 已实现（9 Controller / 13 实体） | `.\mvnw.cmd test`：65 个测试通过（2026-12-09） |
 | JWT 登录（P0） | ✅ 已完成 | 见下方 P0 记录 |
 | README「当前进度」 | ✅ 已完成（P1） | 后端改为「已实现」并补充启动方式，见下方 P1 记录 |
 | 订单状态机测试（P1） | ✅ 已完成 | 新增 15 个测试，覆盖下单/支付/取消/完成，见下方 P1 记录 |
@@ -362,7 +362,7 @@ AssistantView (Vue)
 | SSE 流式（假 provider + 后端） | ✅ 4 个 `delta` 事件 + `done` 事件，内容与 actions 正确 |
 | SSE 经 Vite 代理 | ✅ 5173 → 8082 同样收到 4 个 delta + done |
 | AI 安全边界 | ✅ 提示词注入/索要 Key 被拒；>500 字返回 `10001`；单用户第 21 次/分钟被限流 |
-| 后端全量 | ✅ **62 tests, 0 failures** |
+| 后端全量 | ✅ **65 tests, 0 failures** |
 | 前端 Vitest / E2E | ✅ 62 tests / 6 Mock E2E + 1 真实后端 E2E（新增 AI 助手 E2E） |
 | AI 评测（规则基线） | ✅ 30/30 通过，平均 56ms（`scripts/eval-ai.ps1`） |
 | AI 评测（真实 DeepSeek） | ✅ 30/30 通过，平均 1.34s、P95 2.28s |
@@ -436,6 +436,34 @@ AssistantView (Vue)
 - 新增 `docs/interview-notes.md`：3 分钟介绍、架构图、14 个高频追问（JWT/黑名单/刷新、库存超卖、取消幂等、超时任务、AI Function Calling/SSE/评测/安全）、简历写法、演示顺序、禁说事项。
 - README 文档索引已补该文件。
 - 真实 LLM 评测数据同步到 `docs/ai-evaluation.md`：调优前 27/30 → 调优后 30/30，平均 1.34s、P95 2.28s。
+
+## P12 多轮会话与 AI 观测（2026-12-09，已完成）
+
+### 改动
+
+| 文件 | 作用 |
+| --- | --- |
+| `backend/.../ai/AiSessionStore.java` | 按 `sessionId` 保存最近 12 条 user/assistant 消息，30 分钟 TTL，单机内存 |
+| `backend/.../ai/AiChatRequest.java` | 增加 `sessionId` |
+| `backend/.../ai/AiAssistantService.java` | 普通/流式请求都注入历史；结算后写回会话 |
+| `backend/.../ai/AiMetrics.java` | 请求数、失败数、成功率、平均延迟、P95（最近 500 次） |
+| `backend/.../ai/AiChatController.java` | 新增 `GET /api/ai/metrics`；普通/流式都记录耗时与成败 |
+| `frontend/user/src/views/AssistantView.vue` | `sessionId` 持久化到 localStorage；新增「新对话」按钮 |
+
+### 验证
+
+| 验证 | 结果 |
+| --- | --- |
+| 多轮（真实 DeepSeek，同一 session） | ✅ 第一问「想喝奶茶」→ 第二问「那有什么推荐？」能延续奶茶上下文 |
+| `GET /api/ai/metrics` | ✅ 2 次请求：`successRate=100.0`、`avgLatencyMs=1666`、`p95LatencyMs=1701` |
+| 后端全量 | ✅ **65 tests, 0 failures** |
+| 前端 Vitest / Mock E2E | ✅ 62 tests / 6 passed |
+
+### 已知限制
+
+- 会话记忆是单机内存 + 30 分钟 TTL，多实例需换 Redis。
+- 只保存最终文本，不保存工具调用中间态；长对话会丢弃最早消息。
+- 指标只有延迟/成功率，没有 token 用量与费用统计。
 
 ## 发布
 
