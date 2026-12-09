@@ -1,6 +1,7 @@
 package com.campus.eats.order;
 
 import com.jayway.jsonpath.JsonPath;
+import com.campus.eats.service.OrderService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,6 +16,8 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -52,6 +55,9 @@ class OrderStateMachineTest {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    @Autowired
+    private OrderService orderService;
+
     @AfterEach
     void cleanUp() {
         for (String orderNo : createdOrderNos) {
@@ -64,6 +70,8 @@ class OrderStateMachineTest {
             }
         }
         createdOrderNos.clear();
+        // 库存被各用例修改，统一恢复种子值，避免测试间相互影响
+        jdbcTemplate.update("UPDATE dish SET stock = 50, sold_out = 0 WHERE id = 101");
     }
 
     // ---------- 合法流转 ----------
@@ -193,7 +201,64 @@ class OrderStateMachineTest {
         assertThat(codeOf(post("/api/orders/" + orderNo + "/confirm", null).body())).isEqualTo(40002);
     }
 
+    // ---------- 库存与超时 ----------
+
+    @Test
+    void submitDeductsDishStock() throws Exception {
+        assertThat(stockOf(101)).isEqualTo(50);
+
+        submitOrder();
+
+        assertThat(stockOf(101)).isEqualTo(49);
+    }
+
+    @Test
+    void submitRejectsWhenStockNotEnough() throws Exception {
+        jdbcTemplate.update("UPDATE dish SET stock = 0, sold_out = 0 WHERE id = 101");
+
+        HttpResponse<String> response = post("/api/orders", SUBMIT_BODY);
+
+        assertThat(codeOf(response.body())).isEqualTo(30006);
+        assertThat(stockOf(101)).isZero();
+    }
+
+    @Test
+    void timeoutCancelsStalePendingPayAndRestoresStock() throws Exception {
+        String orderNo = submitOrder();
+        assertThat(stockOf(101)).isEqualTo(49);
+        jdbcTemplate.update("UPDATE orders SET order_time = ? WHERE order_no = ?",
+                LocalDateTime.now().minusHours(1).format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")),
+                orderNo);
+
+        int canceled = orderService.cancelTimeoutOrders(15);
+
+        assertThat(canceled).isGreaterThanOrEqualTo(1);
+        assertThat(statusOf(orderNo)).isEqualTo("CANCELED");
+        assertThat(stockOf(101)).isEqualTo(50);
+        Integer cancelNodes = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM order_timeline WHERE order_id = "
+                        + "(SELECT id FROM orders WHERE order_no = ?) AND node_status = 'CANCELED'",
+                Integer.class, orderNo);
+        assertThat(cancelNodes).isEqualTo(1);
+    }
+
+    @Test
+    void timeoutDoesNotCancelFreshOrder() throws Exception {
+        String orderNo = submitOrder();
+
+        int canceled = orderService.cancelTimeoutOrders(15);
+
+        assertThat(canceled).isZero();
+        assertThat(statusOf(orderNo)).isEqualTo("PENDING_PAY");
+    }
+
     // ---------- 辅助方法 ----------
+
+    private int stockOf(long dishId) {
+        Integer stock = jdbcTemplate.queryForObject(
+                "SELECT stock FROM dish WHERE id = ?", Integer.class, dishId);
+        return stock == null ? 0 : stock;
+    }
 
     private String submitOrder() throws Exception {
         HttpResponse<String> response = post("/api/orders", SUBMIT_BODY);

@@ -46,6 +46,7 @@ import java.util.Map;
 public class OrderService {
 
     private static final DateTimeFormatter ORDER_NO_TIME = DateTimeFormatter.ofPattern("yyyyMMddHHmm");
+    private static final DateTimeFormatter ORDER_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     private static final List<String> NODES = List.of("CREATED", "ACCEPTED", "RIDER_ACCEPTED", "RIDER_PICKED", "DELIVERED");
 
@@ -236,6 +237,7 @@ public class OrderService {
         }
         order.setStatus("CANCELED");
         orderRepository.save(order);
+        restoreStock(order);
         OrderTimeline node = new OrderTimeline();
         node.setOrderId(order.getId());
         node.setNodeStatus("CANCELED");
@@ -273,6 +275,50 @@ public class OrderService {
         return Map.of("success", true);
     }
 
+    /**
+     * 超时未支付自动取消：把下单时间早于 {@code timeoutMinutes} 的 PENDING_PAY 订单置为 CANCELED，
+     * 回补库存并写时间轴。返回本次取消的数量。
+     *
+     * <p>由 {@code OrderTimeoutScheduler} 定时调用；测试中直接调用以固定时间断言。</p>
+     */
+    @Transactional
+    public int cancelTimeoutOrders(long timeoutMinutes) {
+        String threshold = LocalDateTime.now().minusMinutes(timeoutMinutes).format(ORDER_TIME);
+        List<Order> timeoutOrders = orderRepository.findByStatusAndOrderTimeBefore("PENDING_PAY", threshold);
+        int canceled = 0;
+        for (Order order : timeoutOrders) {
+            order.setStatus("CANCELED");
+            orderRepository.save(order);
+            restoreStock(order);
+            if (orderTimelineRepository.findByOrderIdAndNodeStatus(order.getId(), "CANCELED").isEmpty()) {
+                OrderTimeline node = new OrderTimeline();
+                node.setOrderId(order.getId());
+                node.setNodeStatus("CANCELED");
+                node.setTitle("超时未支付，订单已取消");
+                node.setNodeTime(TimeText.now());
+                node.setSortNo(2);
+                orderTimelineRepository.save(node);
+            }
+            canceled++;
+        }
+        return canceled;
+    }
+
+    /** 取消订单时把下单扣掉的库存加回去（超时取消与用户取消共用）。 */
+    private void restoreStock(Order order) {
+        for (OrderItem item : orderItemRepository.findByOrderIdOrderByIdAsc(order.getId())) {
+            if (item.getDishId() == null) {
+                continue;
+            }
+            dishRepository.findById(item.getDishId()).ifPresent(dish -> {
+                int stock = dish.getStock() == null ? 0 : dish.getStock();
+                int quantity = item.getQuantity() == null ? 0 : item.getQuantity();
+                dish.setStock(stock + quantity);
+                dishRepository.save(dish);
+            });
+        }
+    }
+
     private Order findOwned(String orderNo) {
         return orderRepository.findByOrderNoAndUserId(orderNo, currentUser.id())
                 .orElseThrow(() -> BizException.of(ErrorCode.ORDER_NOT_FOUND, "订单不存在"));
@@ -291,7 +337,14 @@ public class OrderService {
             item.setDishName(dish.getName());
             item.setImageUrl(dish.getImageUrl());
             item.setPriceFen(dish.getPriceFen());
-            item.setQuantity(Math.max(line.quantity(), 1));
+            int quantity = Math.max(line.quantity(), 1);
+            int stock = dish.getStock() == null ? 0 : dish.getStock();
+            if (stock < quantity) {
+                throw BizException.of(ErrorCode.STOCK_NOT_ENOUGH, "库存不足：" + dish.getName());
+            }
+            dish.setStock(stock - quantity);
+            dishRepository.save(dish);
+            item.setQuantity(quantity);
             item.setSpecText(dish.getDescription());
             items.add(item);
         }

@@ -15,8 +15,9 @@ import java.util.UUID;
 /**
  * JWT 签发与解析（规范 §三.8，openspec tasks 4.2）。
  *
- * <p>算法由密钥长度决定（jjwt 默认取最强 HMAC：本项目默认 55 字节密钥 → HS384）：密钥来自
- * {@code security.jwt.secret}（生产必须用环境变量 {@code SECURITY_JWT_SECRET} 覆盖，且长度 ≥ 32 字节）。
+ * <p>算法由密钥长度决定（jjwt 默认取最强 HMAC）：密钥来自 {@code security.jwt.secret}，
+ * 生产必须用环境变量 {@code SECURITY_JWT_SECRET} 提供且长度 ≥ 32 字节，否则启动失败；
+ * 本地/测试关闭鉴权时用随机临时密钥兜底。
  * Token 的 {@code sub} 存用户 id，{@code role} 存角色，过期时间由
  * {@code security.jwt.expire-seconds} 控制。</p>
  */
@@ -26,9 +27,20 @@ public class JwtUtils {
     private final SecretKey key;
     private final long expireSeconds;
 
-    public JwtUtils(@Value("${security.jwt.secret}") String secret,
-                    @Value("${security.jwt.expire-seconds:7200}") long expireSeconds) {
-        this.key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
+    public JwtUtils(@Value("${security.jwt.secret:}") String secret,
+                    @Value("${security.jwt.expire-seconds:7200}") long expireSeconds,
+                    @Value("${security.enabled:true}") boolean securityEnabled) {
+        byte[] bytes = secret == null ? new byte[0] : secret.getBytes(StandardCharsets.UTF_8);
+        if (bytes.length < 32) {
+            if (securityEnabled) {
+                throw new IllegalStateException(
+                        "security.jwt.secret 必须通过环境变量 SECURITY_JWT_SECRET 提供，且至少 32 字节");
+            }
+            // 本地/测试关闭鉴权时用随机密钥兜底：没有可被伪造的固定默认值，重启后 token 自然失效。
+            bytes = (UUID.randomUUID().toString().replace("-", "")
+                    + UUID.randomUUID().toString().replace("-", "")).getBytes(StandardCharsets.UTF_8);
+        }
+        this.key = Keys.hmacShaKeyFor(bytes);
         this.expireSeconds = expireSeconds;
     }
 

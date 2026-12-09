@@ -19,6 +19,14 @@ spring:
 
 security:
   enabled: false
+  jwt:
+    # 仅测试使用；生产/开发必须通过环境变量提供
+    secret: ${SECURITY_JWT_SECRET:test-only-campus-eats-jwt-secret-key-32bytes}
+
+order:
+  timeout:
+    # 测试中手动调用超时取消逻辑，避免后台线程干扰断言
+    enabled: false
 
 springdoc:
   api-docs:

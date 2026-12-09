@@ -8,7 +8,7 @@
 | 模块 | 状态 | 验证 |
 | --- | --- | --- |
 | 用户端 `frontend/user` | 已实现（11 页面 / 61 Vitest / 5 E2E） | `pnpm test`：61 个；`pnpm test:e2e`：5 个（2026-12-09） |
-| 后端 `backend` | 已实现（8 Controller / 13 实体） | `.\mvnw.cmd test`：46 个测试通过（2026-12-09） |
+| 后端 `backend` | 已实现（8 Controller / 13 实体） | `.\mvnw.cmd test`：50 个测试通过（2026-12-09） |
 | JWT 登录（P0） | ✅ 已完成 | 见下方 P0 记录 |
 | README「当前进度」 | ✅ 已完成（P1） | 后端改为「已实现」并补充启动方式，见下方 P1 记录 |
 | 订单状态机测试（P1） | ✅ 已完成 | 新增 15 个测试，覆盖下单/支付/取消/完成，见下方 P1 记录 |
@@ -289,6 +289,37 @@ E2E 暴露了一个真实并发问题：路由守卫和 SiteHeader 同时调用 
 
 - 默认依赖本机 Edge；CI 需设置 `PLAYWRIGHT_CHANNEL` 或安装 Chromium。
 - E2E 跑 Mock 模式，不覆盖真实后端联调（真实后端的鉴权/订单由 JUnit 集成测试覆盖）。
+
+## P7 安全加固、库存/超时与 CI（2026-12-09，已完成）
+
+### 改动
+
+| 文件 | 作用 |
+| --- | --- |
+| `backend/src/main/resources/application.yml` | 去掉 JWT 默认密钥，`SECURITY_JWT_SECRET` 必填（≥ 32 字节） |
+| `backend/.../security/JwtUtils.java` | 密钥不足 32 字节时：开启鉴权直接启动失败，关闭鉴权用随机临时密钥兜底 |
+| `backend/src/main/resources/application-test.yml` | 测试专用密钥；关闭超时任务线程，避免干扰断言 |
+| `backend/.../service/OrderService.java` | 下单扣库存；取消/超时回补库存；新增 `cancelTimeoutOrders` |
+| `backend/.../service/OrderTimeoutScheduler.java` | 每 60 秒扫描，取消超过 15 分钟的 `PENDING_PAY` 订单并写时间轴 |
+| `backend/src/test/.../OrderStateMachineTest.java` | 新增库存扣减、库存不足、超时取消回补、新鲜订单不误杀 4 个用例 |
+| `scripts/ci.ps1`、`scripts/ci.sh` | 本地 CI：后端测试 + 前端 test/typecheck/build |
+
+### 验证
+
+| 验证 | 结果 |
+| --- | --- |
+| `cd backend; .\mvnw.cmd test` | ✅ **50 tests, 0 failures**，exit 0 |
+| 库存扣减/回补 | ✅ 下单 50→49；取消/超时回 50；库存 0 下单返回 `30006` |
+| 超时取消 | ✅ 1 小时前 `PENDING_PAY` 被取消并写时间轴；新订单不被误取消 |
+| `powershell -File scripts/ci.ps1` | ✅ exit 0（后端 50 + 前端 61 + typecheck + build） |
+| 真实 MySQL + `security.enabled=true` | ✅ 无 Token 401 + `20001`；登录成功；带 Token 200；非法 Token 401 |
+
+### 已知限制
+
+- 商家端、管理端仍是下一阶段（当前只有用户端 + 后端用户侧能力）。
+- 仍使用 `REPLACE INTO` 种子数据，没有 Flyway/Liquibase 迁移。
+- Token 黑名单是单机内存实现。
+- 支付仍是 Mock，无真实支付渠道。
 
 ## 发布
 
