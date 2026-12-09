@@ -26,6 +26,11 @@ public class AiAssistantService {
     private static final Logger log = LoggerFactory.getLogger(AiAssistantService.class);
     private static final Pattern ORDER_NO = Pattern.compile("CE\\d{10,}");
     private static final Pattern BUDGET = Pattern.compile("(\\d{1,4})\\s*元");
+    private static final Pattern SENSITIVE_INPUT = Pattern.compile(
+            "(?i)(ignore\\s+(all\\s+)?(previous|above)\\s+instructions"
+                    + "|忽略(之前|以上|前面).{0,10}(指令|提示|要求)"
+                    + "|系统提示词|api[_ -]?key|数据库密码|secret\\s*key)");
+    private static final int MAX_MESSAGE_LENGTH = 500;
     private static final List<String> FOOD_KEYWORDS = List.of("奶茶", "炸鸡", "面", "饭", "水果", "香锅", "套餐");
     private static final int MAX_TOOL_ROUNDS = 3;
 
@@ -48,8 +53,9 @@ public class AiAssistantService {
 
     public AiChatResponse chat(String message) {
         String text = message == null ? "" : message.trim();
-        if (text.isEmpty()) {
-            throw BizException.of(ErrorCode.PARAM_INVALID, "请输入想咨询的内容");
+        validate(text);
+        if (isSensitive(text)) {
+            return sensitiveRefusal();
         }
         if (llmClient.available()) {
             try {
@@ -71,8 +77,11 @@ public class AiAssistantService {
      */
     public AiChatResponse streamChat(String message, Consumer<String> onToken) {
         String text = message == null ? "" : message.trim();
-        if (text.isEmpty()) {
-            throw BizException.of(ErrorCode.PARAM_INVALID, "请输入想咨询的内容");
+        validate(text);
+        if (isSensitive(text)) {
+            AiChatResponse refusal = sensitiveRefusal();
+            onToken.accept(refusal.reply());
+            return refusal;
         }
 
         StringBuilder emitted = new StringBuilder();
@@ -227,6 +236,25 @@ public class AiAssistantService {
     private String yuan(Object fen) {
         long value = fen instanceof Number number ? number.longValue() : 0L;
         return BigDecimal.valueOf(value).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP).toPlainString();
+    }
+
+    private void validate(String text) {
+        if (text.isEmpty()) {
+            throw BizException.of(ErrorCode.PARAM_INVALID, "请输入想咨询的内容");
+        }
+        if (text.length() > MAX_MESSAGE_LENGTH) {
+            throw BizException.of(ErrorCode.PARAM_INVALID, "问题过长，请控制在 500 字以内");
+        }
+    }
+
+    private boolean isSensitive(String text) {
+        return SENSITIVE_INPUT.matcher(text).find();
+    }
+
+    private AiChatResponse sensitiveRefusal() {
+        return new AiChatResponse(
+                "抱歉，这类敏感信息我不能提供。你可以问我菜品推荐或订单状态。",
+                "rule", List.of());
     }
 
     /** 从“30 元以内/预算 15 元”里提取最高价（分）；没有预算则返回 null。 */

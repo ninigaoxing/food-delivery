@@ -20,19 +20,22 @@ import java.io.UncheckedIOException;
 public class AiChatController {
 
     private final AiAssistantService aiAssistantService;
+    private final AiRateLimiter aiRateLimiter;
     private final TaskExecutor taskExecutor;
     private final JsonMapper jsonMapper;
 
-    public AiChatController(AiAssistantService aiAssistantService,
+    public AiChatController(AiAssistantService aiAssistantService, AiRateLimiter aiRateLimiter,
                             @Qualifier("applicationTaskExecutor") TaskExecutor taskExecutor,
                             JsonMapper jsonMapper) {
         this.aiAssistantService = aiAssistantService;
+        this.aiRateLimiter = aiRateLimiter;
         this.taskExecutor = taskExecutor;
         this.jsonMapper = jsonMapper;
     }
 
     @PostMapping("/chat")
     public Result<AiChatResponse> chat(@RequestBody AiChatRequest request) {
+        aiRateLimiter.check();
         return Result.ok(aiAssistantService.chat(request == null ? null : request.message()));
     }
 
@@ -48,6 +51,7 @@ public class AiChatController {
         String message = request == null ? null : request.message();
         taskExecutor.execute(() -> {
             try {
+                aiRateLimiter.check();
                 AiChatResponse response = aiAssistantService.streamChat(message,
                         token -> send(emitter, "delta", token));
                 send(emitter, "done", jsonMapper.writeValueAsString(response));
