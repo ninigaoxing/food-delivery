@@ -38,8 +38,10 @@ public class AiAssistantService {
             你是校园外卖点餐助手。回答要简洁、中文、面向学生。
             需要真实数据时必须调用工具，不要编造菜品、价格、库存或订单状态：
             - 推荐菜品/找菜：调用 searchDishes；
+            - 推荐商家/按评分找店：调用 searchShops；
             - 查订单：调用 getOrderStatus；
             - 用户明确要加购：调用 addToCart。
+            用户说“饿了/随便推荐”但没指定类型时，直接调用 searchDishes（keyword 可为空），不要只反问。
             金额用“元”展示（分除以 100）。如果工具返回失败，如实告知用户。
             """;
 
@@ -168,6 +170,27 @@ public class AiAssistantService {
             return new AiChatResponse("没有查到这个订单，请确认订单号是否完整。", "rule", List.of("getOrderStatus"));
         }
 
+        boolean wantsShopRecommendation = text.contains("店") || text.contains("商家") || text.contains("评分");
+        if (wantsShopRecommendation) {
+            Map<String, Object> result = toolService.searchShops(null,
+                    text.contains("评分") || text.contains("高分") ? 4.5 : null);
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> shops = (List<Map<String, Object>>) result.get("shops");
+            if (shops == null || shops.isEmpty()) {
+                return new AiChatResponse("没有找到符合条件的商家，换个条件试试？", "rule", List.of("searchShops"));
+            }
+            StringBuilder reply = new StringBuilder("推荐商家：");
+            for (int i = 0; i < Math.min(3, shops.size()); i++) {
+                Map<String, Object> shop = shops.get(i);
+                if (i > 0) {
+                    reply.append("；");
+                }
+                reply.append(shop.get("name")).append("，评分 ").append(shop.get("rating"));
+            }
+            reply.append("。");
+            return new AiChatResponse(reply.toString(), "rule", List.of("searchShops"));
+        }
+
         boolean wantsRecommendation = text.contains("推荐") || text.contains("吃什么") || text.contains("饿")
                 || text.contains("预算") || text.contains("元以内") || text.contains("有什么")
                 || text.contains("喝") || FOOD_KEYWORDS.stream().anyMatch(text::contains);
@@ -205,6 +228,11 @@ public class AiAssistantService {
                 Map.of(
                         "keyword", Map.of("type", "string", "description", "菜品关键字，如 奶茶/炸鸡，可为空"),
                         "maxPriceFen", Map.of("type", "integer", "description", "最高价格，单位分")),
+                List.of()));
+        tools.add(tool("searchShops", "按关键字和最低评分搜索商家",
+                Map.of(
+                        "keyword", Map.of("type", "string", "description", "商家关键字，可为空"),
+                        "minRating", Map.of("type", "number", "description", "最低评分，如 4.5")),
                 List.of()));
         tools.add(tool("getOrderStatus", "按订单号查询当前用户自己的订单状态",
                 Map.of("orderNo", Map.of("type", "string", "description", "CE 开头的订单号")),

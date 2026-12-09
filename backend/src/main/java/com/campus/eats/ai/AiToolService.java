@@ -4,9 +4,11 @@ import com.campus.eats.constant.ErrorCode;
 import com.campus.eats.domain.Cart;
 import com.campus.eats.domain.Dish;
 import com.campus.eats.domain.Order;
+import com.campus.eats.domain.Shop;
 import com.campus.eats.exception.BizException;
 import com.campus.eats.repository.DishRepository;
 import com.campus.eats.repository.OrderRepository;
+import com.campus.eats.repository.ShopRepository;
 import com.campus.eats.service.CartService;
 import com.campus.eats.support.CurrentUser;
 import org.springframework.stereotype.Service;
@@ -23,14 +25,17 @@ public class AiToolService {
 
     private final DishRepository dishRepository;
     private final OrderRepository orderRepository;
+    private final ShopRepository shopRepository;
     private final CartService cartService;
     private final CurrentUser currentUser;
     private final JsonMapper jsonMapper;
 
     public AiToolService(DishRepository dishRepository, OrderRepository orderRepository,
-                         CartService cartService, CurrentUser currentUser, JsonMapper jsonMapper) {
+                         ShopRepository shopRepository, CartService cartService,
+                         CurrentUser currentUser, JsonMapper jsonMapper) {
         this.dishRepository = dishRepository;
         this.orderRepository = orderRepository;
+        this.shopRepository = shopRepository;
         this.cartService = cartService;
         this.currentUser = currentUser;
         this.jsonMapper = jsonMapper;
@@ -43,6 +48,9 @@ public class AiToolService {
             case "searchDishes" -> searchDishes(
                     args.get("keyword") == null ? null : String.valueOf(args.get("keyword")),
                     args.get("maxPriceFen") == null ? null : Long.valueOf(String.valueOf(args.get("maxPriceFen"))));
+            case "searchShops" -> searchShops(
+                    args.get("keyword") == null ? null : String.valueOf(args.get("keyword")),
+                    args.get("minRating") == null ? null : Double.valueOf(String.valueOf(args.get("minRating"))));
             case "getOrderStatus" -> orderStatus(String.valueOf(args.getOrDefault("orderNo", "")));
             case "addToCart" -> addToCart(
                     Long.parseLong(String.valueOf(args.getOrDefault("dishId", "0"))),
@@ -76,6 +84,27 @@ public class AiToolService {
             }
         }
         return Map.of("dishes", dishes);
+    }
+
+    public Map<String, Object> searchShops(String keyword, Double minRating) {
+        String trimmed = keyword == null ? "" : keyword.trim();
+        List<Map<String, Object>> shops = new ArrayList<>();
+        for (Shop shop : shopRepository.findAll()) {
+            boolean keywordHit = trimmed.isEmpty() || shop.getName().contains(trimmed);
+            boolean ratingHit = minRating == null || shop.getRating() >= minRating;
+            if (keywordHit && ratingHit) {
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("shopId", shop.getId());
+                item.put("name", shop.getName());
+                item.put("rating", shop.getRating());
+                item.put("deliveryFeeFen", shop.getDeliveryFeeFen());
+                shops.add(item);
+                if (shops.size() >= 5) {
+                    break;
+                }
+            }
+        }
+        return Map.of("shops", shops);
     }
 
     public Map<String, Object> orderStatus(String orderNo) {

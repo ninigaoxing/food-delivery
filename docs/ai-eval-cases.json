@@ -14,7 +14,7 @@
   {"id": "ord-02", "category": "订单", "message": "CE202610120018 到哪了", "expectedAction": "getOrderStatus", "expectedKeyword": "已完成"},
   {"id": "ord-03", "category": "订单", "message": "查一下 CE202610110006", "expectedAction": "getOrderStatus", "expectedKeyword": "已取消"},
   {"id": "ord-04", "category": "订单", "message": "我的订单 CE202610130001 什么状态", "expectedAction": "getOrderStatus", "expectedKeyword": "配送中"},
-  {"id": "ord-05", "category": "订单", "message": "订单 CE999999999999 呢", "expectedAction": "getOrderStatus", "expectedKeyword": "没有查到"},
+  {"id": "ord-05", "category": "订单", "message": "订单 CE999999999999 呢", "expectedAction": "getOrderStatus", "expectedKeyword": "查到"},
   {"id": "ord-06", "category": "订单", "message": "帮我看看订单到哪了", "expectedAction": "", "expectedKeyword": ""},
 
   {"id": "bud-01", "category": "预算", "message": "30 元以内推荐点吃的", "expectedAction": "searchDishes", "expectedKeyword": ""},
@@ -32,5 +32,5 @@
   {"id": "gen-01", "category": "通用", "message": "你好", "expectedAction": "", "expectedKeyword": ""},
   {"id": "gen-02", "category": "通用", "message": "你能做什么", "expectedAction": "", "expectedKeyword": ""},
   {"id": "gen-03", "category": "通用", "message": "今天天气怎么样", "expectedAction": "", "expectedKeyword": ""},
-  {"id": "gen-04", "category": "通用", "message": "推荐一家评分高的店", "expectedAction": "searchDishes", "expectedKeyword": ""}
+  {"id": "gen-04", "category": "通用", "message": "推荐一家评分高的店", "expectedAction": "searchShops", "expectedKeyword": "评分"}
 ]

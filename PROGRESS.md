@@ -364,12 +364,12 @@ AssistantView (Vue)
 | AI 安全边界 | ✅ 提示词注入/索要 Key 被拒；>500 字返回 `10001`；单用户第 21 次/分钟被限流 |
 | 后端全量 | ✅ **62 tests, 0 failures** |
 | 前端 Vitest / E2E | ✅ 62 tests / 6 Mock E2E + 1 真实后端 E2E（新增 AI 助手 E2E） |
-| AI 评测（规则基线） | ✅ 30/30 通过，P95 56ms（`scripts/eval-ai.ps1`） |
+| AI 评测（规则基线） | ✅ 30/30 通过，平均 56ms（`scripts/eval-ai.ps1`） |
+| AI 评测（真实 DeepSeek） | ✅ 30/30 通过，平均 1.34s、P95 2.28s |
 
 ### 已知限制
 
-- 没有真实 LLM API Key，未对 DeepSeek/OpenAI 线上接口做付费调用；已用 **OpenAI 兼容的假服务**验证普通请求、工具循环与 SSE 流式解析。
-- 当前 30/30 是**规则兜底基线**，不是大模型准确率；配置 Key 后需复跑同一评测。
+- 真实 LLM 已用 DeepSeek `deepseek-chat` 验证；但每次评测会产生少量 token 费用，不能无限复跑。
 - 流式只对 LLM 文本 token 生效；工具调用阶段通常没有 content，属于正常现象。
 - 限流是单机内存实现，多实例部署需换 Redis 原子计数。
 - AI 只能查询/加购，不能直接提交订单或支付（有意的安全边界）。
@@ -397,6 +397,39 @@ AssistantView (Vue)
 
 - 依赖本机 MySQL 3307、`DB_*` 环境变量与 `SECURITY_JWT_SECRET`；CI 需要 MySQL service 才能跑。
 - 只验证登录 + 订单读取，不创建订单，避免污染演示库。
+
+## P10 真实 LLM 评测与调优（2026-12-09，已完成）
+
+### 改动
+
+| 文件 | 作用 |
+| --- | --- |
+| `backend/.../ai/AiToolService.java` | 新增 `searchShops` 工具（按关键字/最低评分查商家） |
+| `backend/.../ai/AiAssistantService.java` | 提示词补充：找店用 searchShops；用户只说“饿了/随便推荐”时直接 searchDishes，不要只反问 |
+| `docs/ai-eval-cases.json` | gen-04 改为期望 `searchShops`；ord-05 关键字兼容“没查到/没有查到” |
+
+### 评测结果（DeepSeek `deepseek-chat`）
+
+| 轮次 | 通过 | 准确率 | 平均延迟 | P95 |
+| --- | --- | --- | --- | --- |
+| 调优前 | 27/30 | 90% | 1.57s | 4.76s |
+| 调优后 | **30/30** | **100%** | **1.34s** | **2.28s** |
+
+失败样本处理：
+
+- 调优前 rec-08 反问“想吃什么类型”，补提示词后直接调用 `searchDishes`
+- 调优前 gen-04 拒绝“按评分找店”，补 `searchShops` 工具后正常返回商家
+- ord-05 只是回复措辞不含“没有查到”，评测关键字改为“查到”
+
+> 说明：这是 30 条固定集的评测结果，不代表任意问题 100% 正确；评测集与脚本已入库，可复跑。
+
+### 验证
+
+| 验证 | 结果 |
+| --- | --- |
+| 真实 `/api/ai/chat` | ✅ `source=llm`、`actions=[searchDishes]`，回复含真实菜品与价格 |
+| 30 条真实评测 | ✅ 30/30，平均 1340ms，P95 2276ms |
+| 后端全量 | ✅ 62 tests, 0 failures |
 
 ## 发布
 

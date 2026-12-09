@@ -50,9 +50,9 @@
 - JWT 登录：`POST /api/auth/login` 账号密码 + BCrypt 校验，签发无状态 Token；登出用内存黑名单使旧 Token 立即失效，`/api/auth/refresh` 支持旧 Token 换新；`security.enabled` 总开关保留，关闭时用固定用户联调
 - 订单状态机：下单（待支付）→ 支付（待接单）→ 接单/配送 → 完成，支付、取消、确认收货均校验当前状态，非法流转返回 `40002`
 - 库存与超时：下单原子扣减库存、取消/超时回补；`PENDING_PAY` 超过 15 分钟自动取消（定时任务扫描，条件更新保证幂等）
-- AI 点餐助手：`POST /api/ai/chat`（普通）与 `/api/ai/chat/stream`（SSE），LLM Function Calling 调用菜品/订单/购物车工具；未配置 `AI_API_KEY` 时自动降级为规则助手
+- AI 点餐助手：`POST /api/ai/chat`（普通）与 `/api/ai/chat/stream`（SSE），LLM Function Calling 调用菜品/商家/订单/购物车工具；未配置 `AI_API_KEY` 时自动降级为规则助手
 - AI 安全边界：输入 ≤ 500 字；提示词注入/密钥索取直接拒绝；每用户 60 秒最多 20 次
-- AI 评测：30 条固定用例（推荐/订单/预算/安全边界），规则基线 30/30、P95 56ms，详见 `docs/ai-evaluation.md`
+- AI 评测：30 条固定用例；真实 DeepSeek 30/30，平均 1.34s、P95 2.28s；规则兜底 P95 56ms，详见 `docs/ai-evaluation.md`
 - 统一响应格式、参数校验、全局异常处理；金额一律以「分」为单位的整数传输，时间统一 `yyyy-MM-dd HH:mm:ss`
 - 数据层：H2 文件库 + Spring Data JPA，种子数据与前端 Mock 同源
 

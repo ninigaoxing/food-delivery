@@ -179,7 +179,7 @@ SSE 事件：
 - `event: error`，`data: <错误提示>`：生成失败。
 
 - `source`：`llm`（真实大模型）/ `rule`（未配置 `AI_API_KEY` 或调用失败的规则兜底）/ `mock`（前端 Mock）；
-- `actions`：本次执行的工具名，如 `searchDishes`、`getOrderStatus`、`addToCart`；
+- `actions`：本次执行的工具名，如 `searchDishes`、`searchShops`、`getOrderStatus`、`addToCart`；
 - 后端只在服务端读取 `AI_API_KEY`，前端任何请求/响应都不包含 Key；
 - 工具调用走真实业务接口：查菜品、查当前用户订单、加购物车，因此返回内容与数据库一致。
 - 安全边界：`message` 最长 500 字；提示词注入/索要密钥类请求直接拒绝；每用户 60 秒最多 20 次，超限返回 `50000`「AI 请求过于频繁」。
