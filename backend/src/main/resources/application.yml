@@ -49,6 +49,11 @@ ai:
   base-url: ${AI_BASE_URL:https://api.deepseek.com}
   model: ${AI_MODEL:deepseek-chat}
   rate-limit-per-minute: 20
+  embedding:
+    enabled: ${AI_EMBEDDING_ENABLED:true}
+    base-url: ${AI_EMBEDDING_BASE_URL:http://127.0.0.1:11434}
+    model: ${AI_EMBEDDING_MODEL:bge-m3}
+    timeout-ms: 5000
 
 springdoc:
   api-docs:

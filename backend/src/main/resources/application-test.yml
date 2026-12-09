@@ -38,3 +38,8 @@ logging:
   level:
     root: WARN
     com.campus.eats: INFO
+
+ai:
+  embedding:
+    # 测试不依赖本机 Ollama，知识库走关键词回退
+    enabled: false

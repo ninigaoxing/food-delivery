@@ -43,6 +43,7 @@ public class AiAssistantService {
             - 查订单：调用 getOrderStatus；
             - 用户明确要加购：调用 addToCart。
             用户说“饿了/随便推荐”但没指定类型时，直接调用 searchDishes（keyword 可为空），不要只反问。
+            用户问“配送多久/骑手/退款到账/优惠券”等一般规则时，先调用 searchKnowledge，不要只反问订单号。
             金额用“元”展示（分除以 100）。如果工具返回失败，如实告知用户。
             """;
 

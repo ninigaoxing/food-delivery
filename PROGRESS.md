@@ -8,7 +8,7 @@
 | 模块 | 状态 | 验证 |
 | --- | --- | --- |
 | 用户端 `frontend/user` | 已实现（12 页面 / 62 Vitest / 7 E2E） | `pnpm test`：62 个；`pnpm test:e2e`：6 个 + 真实后端 1 个（2026-12-09） |
-| 后端 `backend` | 已实现（9 Controller / 13 实体） | `.\mvnw.cmd test`：74 个测试通过（2026-12-09） |
+| 后端 `backend` | 已实现（9 Controller / 13 实体） | `.\mvnw.cmd test`：75 个测试通过（2026-12-09） |
 | JWT 登录（P0） | ✅ 已完成 | 见下方 P0 记录 |
 | README「当前进度」 | ✅ 已完成（P1） | 后端改为「已实现」并补充启动方式，见下方 P1 记录 |
 | 订单状态机测试（P1） | ✅ 已完成 | 新增 15 个测试，覆盖下单/支付/取消/完成，见下方 P1 记录 |
@@ -493,6 +493,36 @@ AssistantView (Vue)
 - 当前是**关键词检索**，不是 embedding/向量库；语义相近但字面不同的问法可能召回失败。
 - 知识库是代码内静态文档，后续应迁到数据库/对象存储，并加引用链接。
 - 35 条评测集仍是小样本，不能宣称任意问题 100%。
+
+## P14 向量 RAG 与 105 条评测（2026-12-09，已完成）
+
+### 改动
+
+| 文件 | 作用 |
+| --- | --- |
+| `backend/.../ai/EmbeddingClient.java` | 向量化接口，便于替换 embedding 服务 |
+| `backend/.../ai/OllamaEmbeddingClient.java` | 调用本机 Ollama `/api/embed`，默认 `bge-m3`（1024 维），失败返回 null |
+| `backend/.../ai/AiKnowledgeBase.java` | 8 条知识文档先做向量索引，余弦相似度检索；阈值 0.60；Ollama 不可用回退关键词 |
+| `docs/ai-eval-cases.json` | 评测集从 35 扩到 **105** 条（推荐/订单/预算/安全/通用/规则） |
+| `scripts/eval-ai-judge.ps1` | LLM-as-judge：DeepSeek 或本机 Ollama，1–5 分 + 原因，输出 `output/ai-judge-*.json` |
+
+### 验证
+
+| 验证 | 结果 |
+| --- | --- |
+| Ollama bge-m3 | ✅ 1024 维；`/api/embed` 正常 |
+| 105 条真实评测 | ✅ **105/105（100%）**，平均 1614ms，P95 2557ms |
+| 语义检索阈值 | ✅ 0.60：过滤“想喝点东西”误召回；退款语义问句仍命中 refund |
+| 后端全量 | ✅ **75 tests, 0 failures** |
+| LLM-as-judge 脚本 | ✅ 本机 qwen2.5:1.5b 全量 105 条跑通（仅验证链路） |
+| DeepSeek judge | ⚠️ 59/105 后余额不足 `HTTP 402`（余额 0.02 元），待充值复跑 |
+
+### 已知限制
+
+- 向量库是内存实现，只有 8 条知识文档；生产应换 pgvector/Milvus 并加 rerank。
+- 阈值 0.60 是针对当前 bge-m3 + 8 条文档调出的，换模型/文档需重新评估。
+- 本地 1.5B judge 评分偏粗，不能替代 DeepSeek judge；DeepSeek judge 需充值后复跑。
+- 105 条仍是固定集，不能宣称任意问题 100%。
 
 ## 发布
 

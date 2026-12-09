@@ -42,6 +42,9 @@ foreach ($case in $cases) {
         $results += [pscustomobject]@{
             id = $case.id
             category = $case.category
+            message = $case.message
+            expectedAction = $case.expectedAction
+            expectedKeyword = $case.expectedKeyword
             passed = $passed
             latencyMs = $latency
             source = $response.data.source
@@ -53,6 +56,9 @@ foreach ($case in $cases) {
         $results += [pscustomobject]@{
             id = $case.id
             category = $case.category
+            message = $case.message
+            expectedAction = $case.expectedAction
+            expectedKeyword = $case.expectedKeyword
             passed = $false
             latencyMs = $watch.ElapsedMilliseconds
             source = 'error'
