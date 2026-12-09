@@ -431,6 +431,12 @@ AssistantView (Vue)
 | 30 条真实评测 | ✅ 30/30，平均 1340ms，P95 2276ms |
 | 后端全量 | ✅ 62 tests, 0 failures |
 
+## P11 面试材料（2026-12-09，已完成）
+
+- 新增 `docs/interview-notes.md`：3 分钟介绍、架构图、14 个高频追问（JWT/黑名单/刷新、库存超卖、取消幂等、超时任务、AI Function Calling/SSE/评测/安全）、简历写法、演示顺序、禁说事项。
+- README 文档索引已补该文件。
+- 真实 LLM 评测数据同步到 `docs/ai-evaluation.md`：调优前 27/30 → 调优后 30/30，平均 1.34s、P95 2.28s。
+
 ## 发布
 
 - 2026-12-09：`3487ffd feat: 完善 JWT 鉴权、MySQL 可选与前端 E2E` 已推送到

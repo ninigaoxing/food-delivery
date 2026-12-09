@@ -206,6 +206,8 @@ openspec archive "<name>"
 ## 文档
 
 - `docs/api-contract.md`：接口契约（统一响应体、分页、错误码、接口清单）
+- `docs/ai-evaluation.md`：AI 助手评测方法、真实 DeepSeek 结果与限制
+- `docs/interview-notes.md`：项目介绍、面试问答、简历写法与演示顺序
 - `docs/前端技术规范.md`、`docs/后端技术规范.md`：两端技术选型与编码规范
 - `frontend/user/README.md`：用户端工程说明（命令、目录、环境变量、支付三态演示）
 - `openspec/changes/archive/2026-10-13-campus-eats-user-web/`：用户端本次变更的提案、规格与任务清单
