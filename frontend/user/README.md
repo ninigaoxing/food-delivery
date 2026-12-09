@@ -29,6 +29,7 @@ pnpm lint        # ESLint 检查
 pnpm stylelint   # 样式检查
 pnpm test        # 单元测试（Vitest）
 pnpm test:e2e    # 端到端测试（Playwright，自动起 5174 端口 Mock 服务）
+pnpm test:e2e:real # 真实后端 E2E（需先起 MySQL 后端；或使用根目录 scripts/e2e-real.ps1）
 ```
 
 ## E2E 测试

@@ -17,7 +17,8 @@
     "stylelint": "stylelint \"src/**/*.{css,scss,vue}\"",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:e2e:real": "playwright test -c playwright.real.config.ts"
   },
   "dependencies": {
     "@element-plus/icons-vue": "^2.3.1",

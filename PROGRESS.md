@@ -7,7 +7,7 @@
 
 | 模块 | 状态 | 验证 |
 | --- | --- | --- |
-| 用户端 `frontend/user` | 已实现（12 页面 / 62 Vitest / 6 E2E） | `pnpm test`：62 个；`pnpm test:e2e`：6 个（2026-12-09） |
+| 用户端 `frontend/user` | 已实现（12 页面 / 62 Vitest / 7 E2E） | `pnpm test`：62 个；`pnpm test:e2e`：6 个 + 真实后端 1 个（2026-12-09） |
 | 后端 `backend` | 已实现（9 Controller / 13 实体） | `.\mvnw.cmd test`：62 个测试通过（2026-12-09） |
 | JWT 登录（P0） | ✅ 已完成 | 见下方 P0 记录 |
 | README「当前进度」 | ✅ 已完成（P1） | 后端改为「已实现」并补充启动方式，见下方 P1 记录 |
@@ -363,7 +363,7 @@ AssistantView (Vue)
 | SSE 经 Vite 代理 | ✅ 5173 → 8082 同样收到 4 个 delta + done |
 | AI 安全边界 | ✅ 提示词注入/索要 Key 被拒；>500 字返回 `10001`；单用户第 21 次/分钟被限流 |
 | 后端全量 | ✅ **62 tests, 0 failures** |
-| 前端 Vitest / E2E | ✅ 62 tests / 6 E2E（新增 AI 助手 E2E） |
+| 前端 Vitest / E2E | ✅ 62 tests / 6 Mock E2E + 1 真实后端 E2E（新增 AI 助手 E2E） |
 | AI 评测（规则基线） | ✅ 30/30 通过，P95 56ms（`scripts/eval-ai.ps1`） |
 
 ### 已知限制
@@ -373,6 +373,30 @@ AssistantView (Vue)
 - 流式只对 LLM 文本 token 生效；工具调用阶段通常没有 content，属于正常现象。
 - 限流是单机内存实现，多实例部署需换 Redis 原子计数。
 - AI 只能查询/加购，不能直接提交订单或支付（有意的安全边界）。
+
+## P9 真实后端 E2E（2026-12-09，已完成）
+
+### 改动
+
+| 文件 | 作用 |
+| --- | --- |
+| `frontend/user/playwright.real.config.ts` | 前端 5175 不再 Mock，代理到 8082；`VITE_AUTH_ENABLED=true` |
+| `frontend/user/e2e/real-backend.spec.ts` | 真实登录 + 从 MySQL 读取订单列表（只读，不造测试订单） |
+| `scripts/e2e-real.ps1` | 自动启动 MySQL profile 后端（security=true）→ 等 health → 跑 Playwright → 停后端 |
+| `backend/.../config/SecurityConfig.java` | CORS 改为本机端口通配 `http://localhost:[*]`、`http://127.0.0.1:[*]`，避免 5175 被 403 |
+
+### 验证
+
+| 验证 | 结果 |
+| --- | --- |
+| `scripts/e2e-real.ps1` | ✅ **1 passed**（约 3.2s）：真实登录后看到 MySQL 的「紫荆奶茶」「麻辣香锅」 |
+| 后端全量 | ✅ 62 tests, 0 failures |
+| CORS 修复前 | ❌ 5175 登录被 `Invalid CORS request` 403；修复后通过 |
+
+### 已知限制
+
+- 依赖本机 MySQL 3307、`DB_*` 环境变量与 `SECURITY_JWT_SECRET`；CI 需要 MySQL service 才能跑。
+- 只验证登录 + 订单读取，不创建订单，避免污染演示库。
 
 ## 发布
 

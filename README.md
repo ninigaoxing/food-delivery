@@ -6,7 +6,7 @@
 
 | 模块 | 状态 | 说明 |
 | --- | --- | --- |
-| 用户端 `frontend/user` | ✅ 已实现 | 12 个页面（10 个业务页面 + 登录页 + AI 助手），内置 Mock 可独立运行；62 个 Vitest + 6 个 Playwright E2E |
+| 用户端 `frontend/user` | ✅ 已实现 | 12 个页面（10 个业务页面 + 登录页 + AI 助手），内置 Mock 可独立运行；62 个 Vitest + 7 个 Playwright E2E（6 Mock + 1 真实后端） |
 | 接口契约 `docs/api-contract.md` | ✅ 已定义 | 前后端唯一事实来源，含 20+ 接口、错误码分段 |
 | 后端 `backend/` | ✅ 已实现 | Spring Boot 4.1.1 + Java 21：9 个 Controller（7 业务 + 认证 + AI）、13 个 JPA 实体、35 个接口、62 个 JUnit 测试；H2 默认，JWT 登录/登出/刷新已接入，见 `openspec/changes/implement-backend/` |
 | 商家端 `frontend/merchant` | ⏳ 未开始 | — |
@@ -64,7 +64,7 @@
 | 前端 UI | Element Plus（表单 / 弹窗 / 表格 / 提示，sass 主题变量覆盖）+ Tailwind CSS v4（CSS-first 设计令牌） |
 | 前端状态持久化 | pinia-plugin-persistedstate |
 | 前端请求 | Axios（统一拦截 + `Result` 解包 + 内置 Mock 适配器） |
-| 前端测试 | Vitest（62 个用例）+ Playwright E2E（6 个场景）+ ESLint / Prettier / Stylelint / vue-tsc |
+| 前端测试 | Vitest（62 个用例）+ Playwright E2E（7 个场景，含真实 MySQL 后端）+ ESLint / Prettier / Stylelint / vue-tsc |
 | 后端（已实现） | Spring Boot 4.1.1 + Java 21 + Maven Wrapper；Spring Web / Validation / Data JPA / Security / Actuator；JJWT 0.12.6；H2 2.4（文件模式） |
 | 后端测试 | JUnit 5（62 个用例，含鉴权、登出/刷新、订单状态机、库存与超时、AI 工具循环/流式/安全边界）+ spring-boot-starter-test |
 | AI 助手 | OpenAI 兼容 Chat Completions + Function Calling（默认 DeepSeek）；SSE 流式输出；Key 只在后端环境变量，无 Key 时规则兜底 |
@@ -126,6 +126,8 @@ pnpm lint         # ESLint
 pnpm stylelint    # 样式检查
 pnpm test         # Vitest 单测
 pnpm test:e2e     # Playwright E2E（Mock + 登录开关，使用本机 Edge）
+# 真实后端 E2E（需本机 MySQL 3307 与 DB_* 环境变量）：
+# powershell -File scripts/e2e-real.ps1
 ```
 
 ### 切到真实后端
