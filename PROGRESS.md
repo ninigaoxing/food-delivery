@@ -281,8 +281,8 @@ E2E 暴露了一个真实并发问题：路由守卫和 SiteHeader 同时调用 
 - 默认依赖本机 Edge；CI 需设置 `PLAYWRIGHT_CHANNEL` 或安装 Chromium。
 - E2E 跑 Mock 模式，不覆盖真实后端联调（真实后端的鉴权/订单由 JUnit 集成测试覆盖）。
 
-## 下一步
+## 发布
 
-P0–P6 全部完成。剩余只有发布动作：
-1. `git commit` + 推送到 `https://gitee.com/lijiaxiang-git/food-delivery.git`（origin 已指向该地址，未提交/未推送）。
-2. 可选：真实 MySQL 实例验证、Redis 版 Token 黑名单、真实后端 E2E。
+- 2026-12-09：`3487ffd feat: 完善 JWT 鉴权、MySQL 可选与前端 E2E` 已推送到
+  `https://gitee.com/lijiaxiang-git/food-delivery.git` 的 `main` 分支。
+- 后续可选：真实 MySQL 实例验证、Redis 版 Token 黑名单、真实后端 E2E。
