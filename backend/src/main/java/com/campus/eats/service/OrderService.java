@@ -35,6 +35,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * 订单（契约 §2.7）：预结算、下单、支付三态、状态流转与时间轴。
@@ -45,7 +46,7 @@ import java.util.Map;
 @Service
 public class OrderService {
 
-    private static final DateTimeFormatter ORDER_NO_TIME = DateTimeFormatter.ofPattern("yyyyMMddHHmm");
+    private static final DateTimeFormatter ORDER_NO_TIME = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
     private static final DateTimeFormatter ORDER_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     private static final List<String> NODES = List.of("CREATED", "ACCEPTED", "RIDER_ACCEPTED", "RIDER_PICKED", "DELIVERED");
@@ -232,11 +233,11 @@ public class OrderService {
     @Transactional
     public OrderView cancel(String orderNo) {
         Order order = findOwned(orderNo);
-        if (!List.of("PENDING_PAY", "PENDING_ACCEPT").contains(order.getStatus())) {
+        // 条件更新：并发取消时只有一个请求能成功，避免重复回补库存
+        if (orderRepository.cancelIfCancellable(order.getId()) == 0) {
             throw BizException.of(ErrorCode.ORDER_STATUS_INVALID, "商家已接单，请联系商家或客服处理");
         }
         order.setStatus("CANCELED");
-        orderRepository.save(order);
         restoreStock(order);
         OrderTimeline node = new OrderTimeline();
         node.setOrderId(order.getId());
@@ -287,8 +288,10 @@ public class OrderService {
         List<Order> timeoutOrders = orderRepository.findByStatusAndOrderTimeBefore("PENDING_PAY", threshold);
         int canceled = 0;
         for (Order order : timeoutOrders) {
-            order.setStatus("CANCELED");
-            orderRepository.save(order);
+            // 条件更新：多实例/重复扫描时只有一次能取消并回补库存
+            if (orderRepository.cancelIfPendingPay(order.getId()) == 0) {
+                continue;
+            }
             restoreStock(order);
             if (orderTimelineRepository.findByOrderIdAndNodeStatus(order.getId(), "CANCELED").isEmpty()) {
                 OrderTimeline node = new OrderTimeline();
@@ -338,12 +341,9 @@ public class OrderService {
             item.setImageUrl(dish.getImageUrl());
             item.setPriceFen(dish.getPriceFen());
             int quantity = Math.max(line.quantity(), 1);
-            int stock = dish.getStock() == null ? 0 : dish.getStock();
-            if (stock < quantity) {
+            if (dishRepository.deductStock(dish.getId(), quantity) == 0) {
                 throw BizException.of(ErrorCode.STOCK_NOT_ENOUGH, "库存不足：" + dish.getName());
             }
-            dish.setStock(stock - quantity);
-            dishRepository.save(dish);
             item.setQuantity(quantity);
             item.setSpecText(dish.getDescription());
             items.add(item);
@@ -388,14 +388,10 @@ public class OrderService {
     }
 
     private String nextOrderNo() {
+        // 时间戳到秒 + 随机后缀，避免并发下单用 count()+1 生成相同订单号
         String prefix = "CE" + LocalDateTime.now().format(ORDER_NO_TIME);
-        long serial = orderRepository.count() + 1;
-        String orderNo = prefix + String.format("%04d", serial);
-        while (orderRepository.existsByOrderNoAndUserId(orderNo, currentUser.id())) {
-            serial++;
-            orderNo = prefix + String.format("%04d", serial);
-        }
-        return orderNo;
+        String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase();
+        return prefix + suffix;
     }
 
     private void clearCart() {

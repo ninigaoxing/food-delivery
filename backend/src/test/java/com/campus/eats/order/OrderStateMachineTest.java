@@ -21,6 +21,11 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -240,6 +245,77 @@ class OrderStateMachineTest {
                         + "(SELECT id FROM orders WHERE order_no = ?) AND node_status = 'CANCELED'",
                 Integer.class, orderNo);
         assertThat(cancelNodes).isEqualTo(1);
+
+        // 重复扫描必须幂等：不能再取消一次，也不能重复回补库存
+        assertThat(orderService.cancelTimeoutOrders(15)).isZero();
+        assertThat(stockOf(101)).isEqualTo(50);
+        Integer nodesAfterSecondScan = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM order_timeline WHERE order_id = "
+                        + "(SELECT id FROM orders WHERE order_no = ?) AND node_status = 'CANCELED'",
+                Integer.class, orderNo);
+        assertThat(nodesAfterSecondScan).isEqualTo(1);
+    }
+
+    @Test
+    void concurrentSubmitDoesNotOversell() throws Exception {
+        jdbcTemplate.update("UPDATE dish SET stock = 1, sold_out = 0 WHERE id = 101");
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        CountDownLatch start = new CountDownLatch(1);
+        try {
+            List<Future<HttpResponse<String>>> futures = new ArrayList<>();
+            for (int i = 0; i < 2; i++) {
+                futures.add(pool.submit(() -> {
+                    start.await();
+                    return post("/api/orders", SUBMIT_BODY);
+                }));
+            }
+            start.countDown();
+
+            List<Integer> codes = new ArrayList<>();
+            for (Future<HttpResponse<String>> future : futures) {
+                HttpResponse<String> response = future.get(15, TimeUnit.SECONDS);
+                int code = codeOf(response.body());
+                codes.add(code);
+                if (code == 0) {
+                    createdOrderNos.add(JsonPath.read(response.body(), "$.data.orderNo"));
+                }
+            }
+
+            assertThat(codes).containsExactlyInAnyOrder(0, 30006);
+            assertThat(stockOf(101)).isZero();
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void concurrentCancelRestoresStockOnlyOnce() throws Exception {
+        String orderNo = submitOrder();
+        assertThat(stockOf(101)).isEqualTo(49);
+
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        CountDownLatch start = new CountDownLatch(1);
+        try {
+            List<Future<HttpResponse<String>>> futures = new ArrayList<>();
+            for (int i = 0; i < 2; i++) {
+                futures.add(pool.submit(() -> {
+                    start.await();
+                    return post("/api/orders/" + orderNo + "/cancel", null);
+                }));
+            }
+            start.countDown();
+
+            List<Integer> codes = new ArrayList<>();
+            for (Future<HttpResponse<String>> future : futures) {
+                codes.add(codeOf(future.get(15, TimeUnit.SECONDS).body()));
+            }
+
+            assertThat(codes).containsExactlyInAnyOrder(0, 40002);
+            assertThat(stockOf(101)).isEqualTo(50);
+            assertThat(statusOf(orderNo)).isEqualTo("CANCELED");
+        } finally {
+            pool.shutdownNow();
+        }
     }
 
     @Test
