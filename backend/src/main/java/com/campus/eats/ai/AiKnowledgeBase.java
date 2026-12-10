@@ -84,9 +84,13 @@ public class AiKnowledgeBase {
         List<Scored> scored = new ArrayList<>();
         for (VectorDoc doc : index) {
             double score = cosine(query, doc.vector());
-            if (score >= VECTOR_THRESHOLD) {
-                scored.add(new Scored(doc.document(), (int) Math.round(score * 100)));
+            int keywordScore = keywordScore(doc.document(), text);
+            // 混合检索：向量过阈值，或关键词精确命中；关键词命中额外加权
+            if (score < VECTOR_THRESHOLD && keywordScore == 0) {
+                continue;
             }
+            int combined = (int) Math.round(score * 100) + keywordScore * 2;
+            scored.add(new Scored(doc.document(), combined));
         }
         scored.sort(Comparator.comparingInt(Scored::score).reversed());
         return scored.stream().limit(Math.max(1, limit)).toList();
@@ -100,16 +104,23 @@ public class AiKnowledgeBase {
             if (vectorIndex != null) {
                 return vectorIndex;
             }
+            List<String> texts = DOCUMENTS.stream()
+                    .map(document -> document.title() + " " + document.content() + " "
+                            + String.join(" ", document.keywords()))
+                    .toList();
+            // 一次批量请求建索引，避免首次检索发 8 次 HTTP
+            float[][] vectors = embeddingClient.embedBatch(texts);
+            if (vectors == null || vectors.length != DOCUMENTS.size()) {
+                vectorIndex = List.of();
+                return vectorIndex;
+            }
             List<VectorDoc> built = new ArrayList<>();
-            for (Document document : DOCUMENTS) {
-                String text = document.title() + " " + document.content() + " "
-                        + String.join(" ", document.keywords());
-                float[] vector = embeddingClient.embed(text);
-                if (vector == null || vector.length == 0) {
+            for (int i = 0; i < DOCUMENTS.size(); i++) {
+                if (vectors[i] == null || vectors[i].length == 0) {
                     vectorIndex = List.of();
                     return vectorIndex;
                 }
-                built.add(new VectorDoc(document, vector));
+                built.add(new VectorDoc(DOCUMENTS.get(i), vectors[i]));
             }
             vectorIndex = List.copyOf(built);
             return vectorIndex;
@@ -119,18 +130,23 @@ public class AiKnowledgeBase {
     private List<Scored> keywordSearch(String text) {
         List<Scored> scored = new ArrayList<>();
         for (Document document : DOCUMENTS) {
-            int score = 0;
-            for (String keyword : document.keywords()) {
-                if (text.contains(keyword)) {
-                    score += keyword.length() * 2;
-                }
-            }
+            int score = keywordScore(document, text);
             if (score > 0) {
                 scored.add(new Scored(document, score));
             }
         }
         scored.sort(Comparator.comparingInt(Scored::score).reversed());
         return scored;
+    }
+
+    private int keywordScore(Document document, String text) {
+        int score = 0;
+        for (String keyword : document.keywords()) {
+            if (text.contains(keyword)) {
+                score += keyword.length() * 2;
+            }
+        }
+        return score;
     }
 
     private double cosine(float[] a, float[] b) {

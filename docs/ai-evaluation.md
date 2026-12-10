@@ -44,6 +44,8 @@ powershell -ExecutionPolicy Bypass -File scripts/eval-ai.ps1 -BaseUrl http://127
 | 加关键词 RAG | DeepSeek + searchKnowledge | 35/35 | 100% | 1.55s | 2.44s |
 | 加向量 RAG + 105 条 | DeepSeek + bge-m3 向量检索 | **105/105** | **100%** | **1.61s** | **2.56s** |
 
+> 上表 105/105 是**混合检索/批量 embedding 之前**的结果；后续改动因 DeepSeek 余额不足未复跑真实 LLM，仅通过单元测试与规则路径验证。
+
 调优内容：
 
 - 新增 `searchShops` 工具，支持“推荐评分高的店”

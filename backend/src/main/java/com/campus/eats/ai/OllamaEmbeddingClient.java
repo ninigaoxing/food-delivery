@@ -54,8 +54,22 @@ public class OllamaEmbeddingClient implements EmbeddingClient {
         if (!enabled || text == null || text.isBlank()) {
             return null;
         }
+        float[][] vectors = request(List.of(text));
+        return vectors == null || vectors.length == 0 ? null : vectors[0];
+    }
+
+    @Override
+    public float[][] embedBatch(List<String> texts) {
+        if (!enabled || texts == null || texts.isEmpty()) {
+            return null;
+        }
+        return request(texts);
+    }
+
+    @SuppressWarnings("unchecked")
+    private float[][] request(List<String> texts) {
         try {
-            String body = jsonMapper.writeValueAsString(Map.of("model", model, "input", text));
+            String body = jsonMapper.writeValueAsString(Map.of("model", model, "input", texts));
             HttpRequest request = HttpRequest.newBuilder(URI.create(baseUrl + "/api/embed"))
                     .timeout(Duration.ofMillis(timeoutMs))
                     .header("Content-Type", "application/json")
@@ -68,16 +82,20 @@ public class OllamaEmbeddingClient implements EmbeddingClient {
             }
             Map<String, Object> root = jsonMapper.readValue(response.body(), Map.class);
             List<List<Number>> embeddings = (List<List<Number>>) root.get("embeddings");
-            if (embeddings == null || embeddings.isEmpty()) {
-                warnOnce("Ollama embedding 返回缺少 embeddings");
+            if (embeddings == null || embeddings.size() != texts.size()) {
+                warnOnce("Ollama embedding 返回数量不匹配");
                 return null;
             }
-            List<Number> values = embeddings.get(0);
-            float[] vector = new float[values.size()];
-            for (int i = 0; i < values.size(); i++) {
-                vector[i] = values.get(i).floatValue();
+            float[][] vectors = new float[embeddings.size()][];
+            for (int i = 0; i < embeddings.size(); i++) {
+                List<Number> values = embeddings.get(i);
+                float[] vector = new float[values.size()];
+                for (int j = 0; j < values.size(); j++) {
+                    vector[j] = values.get(j).floatValue();
+                }
+                vectors[i] = vector;
             }
-            return vector;
+            return vectors;
         } catch (Exception ex) {
             warnOnce("Ollama embedding 不可用：" + ex.getClass().getSimpleName());
             return null;

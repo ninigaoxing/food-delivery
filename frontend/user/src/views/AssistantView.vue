@@ -43,6 +43,9 @@
             <template v-if="message.actions && message.actions.length > 0">
               · 已调用 {{ message.actions.join('、') }}
             </template>
+            <template v-if="message.usage && message.usage.totalTokens > 0">
+              · {{ message.usage.totalTokens }} tokens
+            </template>
           </p>
         </div>
       </div>
@@ -89,12 +92,14 @@ import { nextTick, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import 'element-plus/theme-chalk/el-message.css'
 import { chatWithAssistant, chatWithAssistantStream } from '@/api/ai'
+import type { AiTokenUsage } from '@/types/ai'
 
 interface ChatMessage {
   role: 'user' | 'assistant'
   text: string
   source?: string
   actions?: string[]
+  usage?: AiTokenUsage
 }
 
 const useMock = import.meta.env.VITE_USE_MOCK === 'true'
@@ -164,6 +169,7 @@ async function send(preset?: string): Promise<void> {
         text: result.reply,
         source: result.source,
         actions: result.actions,
+        usage: result.usage,
       }
     } else {
       await chatWithAssistantStream(text, sessionId.value, {
@@ -172,6 +178,7 @@ async function send(preset?: string): Promise<void> {
           messages.value[assistantIndex].text = result.reply
           messages.value[assistantIndex].source = result.source
           messages.value[assistantIndex].actions = result.actions
+          messages.value[assistantIndex].usage = result.usage
         },
       })
     }

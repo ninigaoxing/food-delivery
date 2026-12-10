@@ -46,6 +46,16 @@ class AiKnowledgeBaseTest {
     }
 
     @Test
+    void keywordBoostRanksExactMatchFirst() {
+        AiKnowledgeBase hybrid = new AiKnowledgeBase(text -> new float[]{1, 0});
+
+        List<Map<String, Object>> documents = hybrid.search("配送费多少", 3);
+
+        assertThat(documents).isNotEmpty();
+        assertThat(documents.get(0).get("id")).isEqualTo("delivery-fee");
+    }
+
+    @Test
     void unrelatedQuestionReturnsEmpty() {
         assertThat(knowledgeBase.search("今天天气怎么样", 3)).isEmpty();
     }

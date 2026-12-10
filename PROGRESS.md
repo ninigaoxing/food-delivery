@@ -8,7 +8,7 @@
 | 模块 | 状态 | 验证 |
 | --- | --- | --- |
 | 用户端 `frontend/user` | 已实现（12 页面 / 62 Vitest / 7 E2E） | `pnpm test`：62 个；`pnpm test:e2e`：6 个 + 真实后端 1 个（2026-12-09） |
-| 后端 `backend` | 已实现（9 Controller / 13 实体） | `.\mvnw.cmd test`：75 个测试通过（2026-12-09） |
+| 后端 `backend` | 已实现（9 Controller / 13 实体） | `.\mvnw.cmd test`：76 个测试通过（2026-12-10） |
 | JWT 登录（P0） | ✅ 已完成 | 见下方 P0 记录 |
 | README「当前进度」 | ✅ 已完成（P1） | 后端改为「已实现」并补充启动方式，见下方 P1 记录 |
 | 订单状态机测试（P1） | ✅ 已完成 | 新增 15 个测试，覆盖下单/支付/取消/完成，见下方 P1 记录 |
@@ -511,9 +511,9 @@ AssistantView (Vue)
 | 验证 | 结果 |
 | --- | --- |
 | Ollama bge-m3 | ✅ 1024 维；`/api/embed` 正常 |
-| 105 条真实评测 | ✅ **105/105（100%）**，平均 1614ms，P95 2557ms |
+| 105 条真实评测 | ✅ **105/105（100%）**，平均 1614ms，P95 2557ms（混合检索前） |
 | 语义检索阈值 | ✅ 0.60：过滤“想喝点东西”误召回；退款语义问句仍命中 refund |
-| 后端全量 | ✅ **75 tests, 0 failures** |
+| 后端全量 | ✅ **76 tests, 0 failures** |
 | LLM-as-judge 脚本 | ✅ 本机 qwen2.5:1.5b 全量 105 条跑通（仅验证链路） |
 | DeepSeek judge | ⚠️ 59/105 后余额不足 `HTTP 402`（余额 0.02 元），待充值复跑 |
 
@@ -523,6 +523,33 @@ AssistantView (Vue)
 - 阈值 0.60 是针对当前 bge-m3 + 8 条文档调出的，换模型/文档需重新评估。
 - 本地 1.5B judge 评分偏粗，不能替代 DeepSeek judge；DeepSeek judge 需充值后复跑。
 - 105 条仍是固定集，不能宣称任意问题 100%。
+
+## P15 混合检索、批量 embedding 与 token UI（2026-12-10，已完成）
+
+### 改动
+
+| 文件 | 作用 |
+| --- | --- |
+| `backend/.../ai/EmbeddingClient.java` | 增加 `embedBatch` 默认实现 |
+| `backend/.../ai/OllamaEmbeddingClient.java` | 8 条文档一次 `/api/embed` 批量请求，减少首次检索 HTTP 次数 |
+| `backend/.../ai/AiKnowledgeBase.java` | 混合检索：向量分数过阈值 **或** 关键词精确命中；关键词命中额外加权 |
+| `frontend/user/src/views/AssistantView.vue` | 助手回复底部展示本次 `totalTokens` |
+| `backend/.../AiKnowledgeBaseTest` | 增加关键词加权命中测试 |
+
+### 验证
+
+| 验证 | 结果 |
+| --- | --- |
+| Ollama 批量 embedding | ✅ 2 条文本 → 2 × 1024 维 |
+| 后端全量 | ✅ **76 tests, 0 failures** |
+| 前端 Vitest / Mock E2E | ✅ 62 tests / 6 passed |
+| 105 条真实评测 | ⚠️ 上表 105/105 是**混合检索前**的结果；余额不足，未复跑 |
+| 前端 token 展示 | ✅ 真实响应有 `usage` 时显示 `N tokens`，Mock 不显示 |
+
+### 已知限制
+
+- 混合检索改变了 RAG 排序，但没有余额做 105 条真实复跑；只能确认单测与规则路径。
+- 前端只展示总 token，不展示 prompt/completion 拆分与费用。
 
 ## 发布
 
